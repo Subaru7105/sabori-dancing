@@ -31,7 +31,7 @@ test('押している間だけサボり、離すと仕事に戻る', async ({ pa
   await toAway(page);
   await page.mouse.down();
   expect(await slacking(page)).toBe(true);
-  await expect(page.getByTestId('score')).toHaveText('1', { timeout: 4000 });
+  await expect(page.getByTestId('score')).not.toHaveText('0', { timeout: 4000 });
   await page.mouse.up();
   expect(await slacking(page)).toBe(false);
   await expect(page.locator('.pop-sun')).toHaveCount(1);
@@ -83,7 +83,10 @@ test('サボったままドアが開くと結果が出て、もう一度遊べ�
   });
   await expect(page.getByText('上司に見つかった！')).toBeVisible({ timeout: 5000 });
   await page.mouse.up();
-  expect(Number(await page.getByTestId('final').textContent())).toBeGreaterThan(7);
+  expect(Number((await page.getByTestId('final').textContent())!.replace(',', ''))).toBeGreaterThan(50);
+  const share = page.getByRole('link', { name: 'Xに投稿する' });
+  await expect(share).toBeInViewport({ ratio: 1 });
+  expect(decodeURIComponent((await share.getAttribute('href'))!)).toContain(`Lv.${await page.evaluate(() => window.__session!.getUi().level)}`);
   await page.getByRole('button', { name: 'もう一度' }).click();
   await expect(page.getByTestId('score')).toHaveText('0');
 });

@@ -12,8 +12,10 @@ export type BossPhase =
   | 'GAME_OVER';
 
 export type PlayerMode = 'WORKING' | 'SLACKING';
+/** 回避の出来。god は神回避 */
+export type DodgeRank = 'close' | 'god';
 export type GameOverReason = 'caught' | 'overwork';
-/** 1〜6。条件は config/balance.ts の levels */
+/** 1以上で上限なし。条件は config/balance.ts の levels と endlessLevelSeconds */
 export type SlackingLevel = number;
 
 /** 上司の行動。秒数はすべて現在の phase に入ってからの経過時間 */
@@ -54,4 +56,5 @@ export type GameEvent =
   | { type: 'levelUp'; level: SlackingLevel }
   /** stage: 1=遠い 2=近づく 3=かなり近い。loudness: 0..1 */
   | { type: 'footstep'; stage: number; loudness: number }
+  | { type: 'dodge'; rank: DodgeRank; points: number }
   | { type: 'gameOver'; reason: GameOverReason };

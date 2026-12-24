@@ -1,14 +1,13 @@
 import type { UiState } from '../app/session';
-
-const LEVEL_NAMES = ['こっそり', 'つられ始め', 'ざわざわ', '職場崩壊', 'フィーバー', '社内フェス'];
+import { levelName } from './levelNames';
 
 export function Hud({ ui, onPause }: { ui: UiState; onPause: () => void }) {
   return (
     <div className="hud">
       <div className="hud-score">
         <span className="label">サボり</span>
-        <output className="score" data-testid="score">{ui.score}</output>
-        <span className="best">自己ベスト {ui.best}</span>
+        <output className="score" data-testid="score">{ui.score.toLocaleString()}</output>
+        <span className="best">自己ベスト {ui.best.toLocaleString()}</span>
       </div>
       <div className="hud-gauge" data-low={ui.gauge <= 25}>
         <span className="label">体力 {ui.gauge}</span>
@@ -18,7 +17,7 @@ export function Hud({ ui, onPause }: { ui: UiState; onPause: () => void }) {
       </div>
       <div className="hud-level" key={ui.level} data-testid="level">
         <span className="label">Lv.{ui.level}</span>
-        <span>{LEVEL_NAMES[ui.level - 1]}</span>
+        <span>{levelName(ui.level)}</span>
       </div>
       {ui.screen === 'playing' && !ui.over && (
         <button type="button" className="pause" data-ui onClick={onPause} aria-label="一時停止">

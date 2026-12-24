@@ -169,6 +169,19 @@ const walk = (back: boolean): Pose[] =>
     } satisfies Pose;
   });
 
+/** 席へ戻る高速移動。前のめりで腕を後ろに流す。前半が正面（左下向き）、後半が背中（右上向き） */
+export const DASH: readonly Pose[] = [false, true].flatMap((back) =>
+  [0, 1, 2, 3].map((i): Pose => {
+    const k = back ? 1 : -1;
+    const s = [1, 0.2, -1, -0.2][i]!;
+    return {
+      back, hip: [k * 2, -10], sh: [k * 5, -7], head: [k * 3, -5],
+      l: [-k * 9, 1 + (i % 2)], r: [-k * 10, -1 - (i % 2)],
+      lf: [s * 9, s * k > 0 ? -1 : -5], rf: [-s * 9, s * k > 0 ? -5 : -1], lk: -k, rk: -k, face: 'panic',
+    };
+  }),
+);
+
 const bossSit: Pose = { hip: [0, -8], sh: [-1, -10], lf: [-6, 0], rf: [-1, 1] };
 /** 上司のコマ。範囲は BOSS_FRAMES を参照 */
 export const BOSS_POSES: readonly Pose[] = [

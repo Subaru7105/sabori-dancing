@@ -11,7 +11,7 @@ export function TitleScreen({ session, ui }: { session: Session; ui: UiState }) 
         <button type="button" className="primary" onClick={() => session.start()}>出勤する</button>
         <button type="button" aria-expanded={settings} onClick={() => setSettings(!settings)}>サウンド設定</button>
       </div>
-      {settings ? <VolumeSettings session={session} ui={ui} /> : ui.best > 0 && <p className="best">自己ベスト {ui.best}</p>}
+      {settings ? <VolumeSettings session={session} ui={ui} /> : ui.best > 0 && <p className="best">自己ベスト {ui.best.toLocaleString()}</p>}
     </div>
   );
 }

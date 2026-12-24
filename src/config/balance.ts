@@ -20,14 +20,27 @@ export interface Balance {
   };
   gauge: {
     max: number;
+    /** Lv.1 で仕事をしているときの減り方 */
     workDrainPerSec: number;
+    /** レベルが1上がるごとに、1秒あたりの減りに足す量 */
+    workDrainPerLevel: number;
     /** サボり始めてから回復が始まるまで */
     recoverDelay: number;
     recoverPerSec: number;
   };
-  score: { perSec: number };
+  /** サボり1秒の得点は perSecPerLevel × レベル */
+  score: { perSecPerLevel: number };
+  /** ギリギリ回避。within は、仕事に戻ってからドアが開くまでの秒数の上限、worth は「サボり何秒分の得点か」 */
+  dodge: {
+    /** 直前に短く押すだけの稼ぎを防ぐため、これだけ続けてサボっていた場合に限る */
+    minSlack: number;
+    god: { within: number; worth: number };
+    close: { within: number; worth: number };
+  };
   /** 要素 i は Lv.(i+1) の条件と踊る同僚の人数 */
   levels: readonly { minScore: number; dancers: number }[];
+  /** levels を超えたあとは、サボりこの秒数ごとに1レベルずつ上限なく上がる */
+  endlessLevelSeconds: number;
   /**
    * 足音の段階。until は予告時間に対する割合、interval は足音の間隔。
    * 最後の段階を過ぎると足音が止まり、ドアが開くまでが最終警告になる。
@@ -38,23 +51,25 @@ export interface Balance {
 export const BALANCE: Balance = {
   time: {
     ready: 1.4,
-    firstPresent: [4, 6],
-    present: [6, 10],
-    leaving: 2.8,
-    away: [8, 18],
+    firstPresent: [2.5, 4],
+    present: [3, 6],
+    leaving: 2.2,
+    away: [5, 12],
     warning: [3, 4],
-    entering: 2.8,
+    entering: 2.2,
   },
-  gauge: { max: 100, workDrainPerSec: 1, recoverDelay: 2, recoverPerSec: 2 },
-  score: { perSec: 1 },
+  gauge: { max: 100, workDrainPerSec: 1, workDrainPerLevel: 0.35, recoverDelay: 2, recoverPerSec: 2 },
+  score: { perSecPerLevel: 10 },
+  dodge: { minSlack: 1, god: { within: 0.5, worth: 5 }, close: { within: 1, worth: 2 } },
   levels: [
     { minScore: 0, dancers: 0 },
-    { minScore: 5, dancers: 1 },
-    { minScore: 15, dancers: 3 },
-    { minScore: 30, dancers: 6 },
-    { minScore: 50, dancers: 7 },
-    { minScore: 100, dancers: 7 },
+    { minScore: 10, dancers: 1 },
+    { minScore: 50, dancers: 3 },
+    { minScore: 140, dancers: 6 },
+    { minScore: 300, dancers: 7 },
+    { minScore: 550, dancers: 7 },
   ],
+  endlessLevelSeconds: 5,
   footsteps: [
     { until: 0.4, interval: 0.6, loudness: 0.3 },
     { until: 0.66, interval: 0.36, loudness: 0.6 },
@@ -67,3 +82,5 @@ export const LEVEL_CHAOS = 4;
 export const LEVEL_DISCO = 5;
 export const LEVEL_CLUB = 6;
 export const BPM = 126;
+/** 仕事に戻るときの高速移動にかかる秒数。見た目と音だけで、判定は離した瞬間に終わっている */
+export const DASH_TIME = 0.3;

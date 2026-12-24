@@ -192,7 +192,7 @@ export class Session implements StageSource {
   }
 
   private handle(e: GameEvent) {
-    const { score } = this.engine!.state;
+    const { score, player } = this.engine!.state;
     switch (e.type) {
       case 'slackStart':
         this.copierTimer = 0;
@@ -205,9 +205,14 @@ export class Session implements StageSource {
         this.cue({ type: 'sun' });
         break;
       case 'levelUp':
-        if (e.level === LEVEL_DISCO) this.audio.mirrorBall();
+        // 回避ボーナスで上がったときは仕事中なので、パーティーは次のサボりまで始めない
+        if (player === 'SLACKING' && e.level >= LEVEL_DISCO) this.audio.startMusic(e.level);
+        if (player === 'SLACKING' && e.level === LEVEL_DISCO) this.audio.mirrorBall();
         else this.audio.levelUp();
-        if (e.level >= LEVEL_DISCO) this.audio.startMusic(e.level);
+        this.cue(e);
+        break;
+      case 'dodge':
+        this.audio.dodge(e.rank);
         this.cue(e);
         break;
       case 'bossLeft':

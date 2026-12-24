@@ -1,5 +1,5 @@
 /** ロジック・描画・音響の境界。変更はメイン担当だけが行う。 */
-import type { SlackingLevel } from './core/types';
+import type { DodgeRank, SlackingLevel } from './core/types';
 
 /** 描画側が毎フレーム読む、画面に必要な情報だけの要約 */
 export interface StageView {
@@ -21,6 +21,7 @@ export interface StageView {
 export type StageCue =
   | { type: 'sun' }
   | { type: 'levelUp'; level: SlackingLevel }
+  | { type: 'dodge'; rank: DodgeRank; points: number }
   | { type: 'footstep'; stage: number };
 
 export interface StageSource {
@@ -55,8 +56,10 @@ export interface AudioPort {
   doorOpen(): void;
   doorClose(): void;
   slackStart(): void;
-  /** スンッ */
+  /** 高速移動の風切り音と、着席の「スンッ」 */
   sun(): void;
+  /** ギリギリ回避の成功 */
+  dodge(rank: DodgeRank): void;
   levelUp(): void;
   mirrorBall(): void;
   /** 仕事中の打鍵音ひとつ */

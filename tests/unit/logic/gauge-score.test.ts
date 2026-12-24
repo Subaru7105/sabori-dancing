@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../../../src/config/balance';
+import { minScoreOf } from '../../../src/game/systems/score';
 import { longAway, setup } from './helpers';
 
 describe('ゲージ', () => {
@@ -16,7 +18,8 @@ describe('ゲージ', () => {
   });
 
   it('2秒未満のサボりを繰り返しても回復しない', () => {
-    const { g, s, toAway } = setup(undefined, longAway);
+    const flat = { ...longAway, gauge: { ...longAway.gauge, workDrainPerLevel: 0 } };
+    const { g, s, toAway } = setup(undefined, flat);
     toAway();
     const start = s.gauge.value;
     for (let i = 0; i < 20; i++) {
@@ -30,6 +33,16 @@ describe('ゲージ', () => {
     expect(s.gauge.value).toBeCloseTo(start - 2, 3);
   });
 
+  it.each([[1, 1], [2, 1.35], [11, 4.5]])('Lv.%s の仕事中は1秒に %s 減る', (level, perSec) => {
+    const { g, s, toAway } = setup(undefined, longAway);
+    toAway();
+    s.score.level = level;
+    s.score.points = minScoreOf(level, BALANCE);
+    const start = s.gauge.value;
+    g.update(5);
+    expect(start - s.gauge.value).toBeCloseTo(perSec * 5, 3);
+  });
+
   it('仕事中は slackTime が 0 のまま', () => {
     const { g, s, toAway } = setup();
     toAway();
@@ -39,40 +52,52 @@ describe('ゲージ', () => {
 });
 
 describe('スコアとレベル', () => {
-  it('サボり1秒で1点、仕事中は加算なし', () => {
+  it('1秒の得点はレベルに比例し、仕事中は加算なし', () => {
     const { g, s, toAway } = setup(undefined, longAway);
     toAway();
-    expect(s.score.points).toBe(0);
     g.press();
-    g.update(3);
+    g.update(0.5);
+    expect(s.score.points).toBeCloseTo(5, 3);
+    s.score.level = 6;
+    s.score.points = 550;
+    g.update(1);
+    expect(s.score.points).toBeCloseTo(610, 3);
     g.release();
     g.update(3);
-    expect(s.score.points).toBeCloseTo(3, 3);
+    expect(s.score.points).toBeCloseTo(610, 3);
   });
 
-  it('スコア 5/15/30/50/100 でレベルが上がり、仕事に戻っても維持する', () => {
+  it('サボり合計 1/3/6/10/15 秒で Lv.2〜6、その後も5秒ごとに上がり続ける', () => {
     const { g, s, toAway } = setup(undefined, longAway);
     toAway();
     g.press();
     let at = 0;
-    for (const [score, level] of [[4.9, 1], [5, 2], [14.9, 2], [15, 3], [30, 4], [50, 5], [99.9, 5], [100, 6]]) {
-      g.update(score - at);
-      at = score;
-      expect([score, s.score.level]).toEqual([score, level]);
+    for (const [sec, level] of [[1, 2], [3, 3], [6, 4], [10, 5], [15, 6], [20, 7], [25, 8], [65, 16]]) {
+      g.update(sec - 0.1 - at);
+      expect([sec, s.score.level]).toEqual([sec, level - 1]);
+      g.update(0.2);
+      expect([sec, s.score.level]).toEqual([sec, level]);
+      at = sec + 0.1;
     }
+  });
+
+  it('仕事に戻ってもレベルは下がらない', () => {
+    const { g, s, toAway } = setup(undefined, longAway);
+    toAway();
+    g.press();
+    g.update(7);
     g.release();
     g.update(3);
-    expect(s.score.level).toBe(6);
+    expect(s.score.level).toBe(4);
   });
 
   it('一度に大きく進めても、レベルアップは各レベル一度ずつ順に通知する', () => {
-    const { g, events, toAway } = setup(undefined, longAway);
+    const { g, s, events, toAway } = setup(undefined, longAway);
     toAway();
     g.press();
     g.update(200);
-    g.release();
-    g.press();
-    g.update(50);
-    expect(events.flatMap((e) => (e.type === 'levelUp' ? [e.level] : []))).toEqual([2, 3, 4, 5, 6]);
+    const levels = events.flatMap((e) => (e.type === 'levelUp' ? [e.level] : []));
+    expect(levels).toEqual(Array.from({ length: s.score.level - 1 }, (_, i) => i + 2));
+    expect(levels.length).toBeGreaterThan(30);
   });
 });

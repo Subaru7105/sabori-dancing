@@ -5,8 +5,9 @@ import { FakeAudioContext, levelAt } from './fakeAudioContext';
 
 const STEP = 60 / BPM / 4;
 const SOUNDS = [
-  'doorOpen', 'doorClose', 'slackStart', 'sun', 'levelUp', 'mirrorBall', 'key', 'copier', 'caught', 'overwork',
+  'doorOpen', 'doorClose', 'slackStart', 'sun', 'dodge', 'levelUp', 'mirrorBall', 'key', 'copier', 'caught', 'overwork',
 ] as const;
+const trigger = (name: (typeof SOUNDS)[number]) => (name === 'dodge' ? audio.dodge('god') : audio[name]());
 
 let ctx: FakeAudioContext;
 let create: ReturnType<typeof vi.fn<() => AudioContext>>;
@@ -33,7 +34,7 @@ const callEverything = () => {
   audio.startMusic(6);
   audio.setDucked(true);
   audio.footstep(0.3);
-  SOUNDS.forEach((s) => audio[s]());
+  SOUNDS.forEach(trigger);
   audio.stopMusic();
 };
 
@@ -100,7 +101,7 @@ describe('音量', () => {
 
   it.each(SOUNDS)('%s は鳴り、2.5秒以内に後始末まで終わる', (name) => {
     const idle = ctx.connected.size;
-    audio[name]();
+    trigger(name);
     expect(loudestAhead()).toBeGreaterThan(0);
     play(2.5);
     expect(ctx.live()).toHaveLength(0);

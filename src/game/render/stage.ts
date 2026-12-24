@@ -1,6 +1,6 @@
 /** 舞台の進行。StageView と時計から、毎フレームすべての姿勢と位置を決める */
 import Phaser from 'phaser';
-import { BALANCE, BPM, LEVEL_CHAOS, LEVEL_CLUB, LEVEL_DISCO } from '../../config/balance';
+import { BALANCE, BPM, DASH_TIME, LEVEL_CHAOS, LEVEL_CLUB, LEVEL_DISCO } from '../../config/balance';
 import type { CreateStage, StageCue, StageSource, StageView } from '../contracts';
 import * as fx from './effects';
 import * as fur from './furniture';
@@ -8,7 +8,7 @@ import { iso, PLAYER_SEAT, ROOM, STAGE_HEIGHT, STAGE_WIDTH } from './layout';
 import { BOSS, CAST, drawPerson } from './people';
 import { hash, packFrames, span } from './pixel';
 import type { Px } from './pixel';
-import { AMPS, BOSS_FRAMES, BOSS_POSES, DANCE_STEPS, DANCES, FROZEN, SLUMP, WORK, workPoses } from './poses';
+import { AMPS, BOSS_FRAMES, BOSS_POSES, DANCE_STEPS, DANCES, DASH, FROZEN, SLUMP, WORK, workPoses } from './poses';
 import * as room from './room';
 
 type Img = Phaser.GameObjects.Image;
@@ -45,6 +45,11 @@ const PARTY = [0xff4f9a, 0x4fd8ff, 0xffd23e, 0x7dff8a, 0xa57bff, 0xff8a3e];
 const BOSS_SEAT = { x: 2.5, y: 0.75 };
 const GATE = 8.8;
 const FULL = 0xffffff;
+const DANCE_AT = Object.keys(WORK).length;
+const DASH_AT = DANCE_AT + AMPS.length * DANCE_STEPS;
+/** 固まる・突っ伏すのコマ。主人公だけが持つ */
+const STILL_AT = DASH_AT + DASH.length;
+const ECHOES = 3;
 
 interface Dancer {
   joinAt: number;
@@ -52,6 +57,9 @@ interface Dancer {
   x: number;
   y: number;
   z: number;
+  /** 席へ戻り始めた場所と時刻 */
+  from: P3;
+  dashAt: number;
 }
 
 interface BossPlace {
@@ -106,17 +114,21 @@ class Office extends Phaser.Scene {
   private snapAt = -9;
   private stepAt = -9;
   private levelAt = -9;
+  private dodgeAt = -9;
   private discoAt = 0;
   private wasSlacking = false;
   private wasDisco = false;
   private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private readonly people: Dancer[] = SEATS.map((s) => ({ joinAt: Infinity, joined: false, x: s.x, y: s.y, z: 0 }));
+  private readonly people: Dancer[] = SEATS.map((s) => ({ joinAt: Infinity, joined: false, x: s.x, y: s.y, z: 0, from: [s.x, s.y, 0], dashAt: -9 }));
   private unsubscribe = () => {};
 
   /** 室内灯の影響を受けるもの */
   private readonly lit: Img[] = [];
   private bodies: Img[] = [];
   private shadows: Img[] = [];
+  /** 高速移動の残像と、踏み切りの土煙 */
+  private echoes: Img[][] = [];
+  private dusts: Img[] = [];
   private chairs: Img[] = [];
   private monitors: Img[] = [];
   private plants: Img[] = [];
@@ -273,9 +285,11 @@ class Office extends Phaser.Scene {
       const seat = SEATS[i]!;
       const still = i === 0 ? [...FROZEN, ...SLUMP] : [];
       const dance = AMPS.flatMap((a) => Array.from({ length: DANCE_STEPS }, (_, t) => DANCES[i]!(t / DANCE_STEPS, a)));
-      this.bake(`p${i}`, ...[...workPoses(!seat.rear), ...dance, ...still].map((p) => drawPerson(look, p)));
+      this.bake(`p${i}`, ...[...workPoses(!seat.rear), ...dance, ...DASH, ...still].map((p) => drawPerson(look, p)));
       this.shadows.push(this.put('shade', -30).setTint(0x3a1838).setAlpha(0.26));
       this.bodies.push(this.put(`p${i}`, 0));
+      this.echoes.push(Array.from({ length: ECHOES }, (_, e) => this.put(`p${i}`, 0).setTint(0xbfe6ff).setAlpha(0.55 - e * 0.15)));
+      this.dusts.push(this.put('steam', 0));
     });
   }
 
@@ -304,6 +318,7 @@ class Office extends Phaser.Scene {
   private onCue(cue: StageCue): void {
     if (cue.type === 'sun') this.snapAt = this.clock;
     else if (cue.type === 'footstep') this.stepAt = this.clock;
+    else if (cue.type === 'dodge') this.dodgeAt = this.clock;
     else this.levelAt = this.clock;
   }
 
@@ -385,16 +400,55 @@ class Office extends Phaser.Scene {
     return level >= 3 ? s.aisle : [s.x, s.y, 0];
   }
 
+  /** 席へ戻る途中なら動かして true を返す。中断しても続きから踊れるよう、現在地は d に残す */
+  private dash(i: number, d: Dancer, img: Img, shade: Img): boolean {
+    const seat = SEATS[i]!;
+    // 一斉には着かず、わずかにばらける
+    const t = (this.clock - d.dashAt) / (DASH_TIME * (0.8 + ((i * 3) % 8) * 0.04));
+    if (t < 0 || t >= 1) return false;
+    const [fx0, fy0, fz0] = d.from;
+    const dx = seat.x - fx0;
+    const dy = seat.y - fy0;
+    const far = Math.hypot(dx, dy) > 0.3;
+    const pos = (u: number): P3 => {
+      const c = Math.max(0, Math.min(1, u));
+      const k = c * c * (3 - 2 * c);
+      return [fx0 + dx * k, fy0 + dy * k, fz0 * (1 - k) + Math.sin(c * Math.PI) * (far ? 6 : 3)];
+    };
+    const back = dx + dy < 0;
+    const frame = far
+      ? DASH_AT + (back ? 4 : 0) + (Math.floor(this.clock * 24) % 4)
+      : DANCE_AT + (Math.floor(this.clock * 45) % DANCE_STEPS);
+    const flip = far && (back ? dx - dy < 0 : dx - dy > 0);
+    const show = (o: Img, [x, y, z]: P3, bias: number) => {
+      this.at(o, x, y, z).setFrame(frame).setFlipX(flip).setDepth((x + y) * 10 + bias);
+    };
+    [d.x, d.y, d.z] = pos(t);
+    show(img, [d.x, d.y, d.z], 5);
+    this.at(shade, d.x, d.y).setVisible(true).setDepth(-30);
+    if (far && !this.calm) {
+      this.echoes[i]!.forEach((o, e) => show(o.setVisible(true), pos(t - (e + 1) * 0.16), 4 - e));
+      this.at(this.dusts[i]!, fx0, fy0, 2 + t * 5).setVisible(true).setAlpha(0.8 * (1 - t)).setScale(1 + t).setDepth((fx0 + fy0) * 10);
+    }
+    return true;
+  }
+
   private updatePeople(v: StageView, party: number, dt: number): void {
     const dancers = party ? BALANCE.levels[Math.min(party, BALANCE.levels.length) - 1]!.dancers : 0;
-    const base = Object.keys(WORK).length;
     const beats = (this.clock * BPM) / 60;
     this.people.forEach((d, i) => {
       const seat = SEATS[i]!;
       const img = this.bodies[i]!;
       const shade = this.shadows[i]!;
       const caught = i === 0 && v.boss === 'caught';
+      img.setFlipX(false);
+      this.echoes[i]!.forEach((o) => o.setVisible(false));
+      this.dusts[i]!.setVisible(false);
       if (v.level <= 1 && !party) d.joined = false;
+      if (!party && !caught && d.joinAt <= this.clock) {
+        d.from = [d.x, d.y, d.z];
+        d.dashAt = this.clock;
+      }
       if (!party || i > dancers) d.joinAt = Infinity;
       else if (d.joinAt === Infinity) {
         d.joinAt = this.clock + (d.joined ? seat.delay * 0.12 : seat.delay);
@@ -402,7 +456,7 @@ class Office extends Phaser.Scene {
       }
       if (caught) {
         [d.x, d.y, d.z] = this.spot(0, v.level);
-        img.setFrame(base + AMPS.length * DANCE_STEPS + (Math.floor(this.clock * 12) % 2));
+        img.setFrame(STILL_AT + (Math.floor(this.clock * 12) % 2));
       } else if (this.clock >= d.joinAt) {
         const [x, y, z] = this.spot(i, party);
         const k = 1 - Math.exp(-dt * 13);
@@ -413,17 +467,20 @@ class Office extends Phaser.Scene {
         const grow = party >= LEVEL_DISCO ? 2 : party >= 3 || (i === 0 && party === 2) ? 1 : 0;
         const amp = Math.max(0, Math.min(2, grow + seat.zeal));
         const phase = (beats / 4 + ((i * 3) % 4) / 4 + hash(i * 5.3) * 0.045) % 1;
-        img.setFrame(base + amp * DANCE_STEPS + Math.floor(phase * DANCE_STEPS));
+        img.setFrame(DANCE_AT + amp * DANCE_STEPS + Math.floor(phase * DANCE_STEPS));
         this.at(img, d.x, d.y, d.z + hop).setDepth((d.x + d.y) * 10 + (d.z > 1 ? 14 : 0));
         this.at(shade, d.x, d.y, d.z).setDepth(d.z > 1 ? (d.x + d.y) * 10 + 13 : -30).setVisible(true);
+        return;
+      } else if (this.dash(i, d, img, shade)) {
         return;
       } else {
         [d.x, d.y, d.z] = [seat.x, seat.y, 0];
         img.setFrame(this.workFrame(i));
       }
-      if (i === 0 && v.collapsed) img.setFrame(base + AMPS.length * DANCE_STEPS + 2 + (Math.floor(this.clock * 1.2) % 2));
+      if (i === 0 && v.collapsed) img.setFrame(STILL_AT + 2 + (Math.floor(this.clock * 1.2) % 2));
       // 着席の勢いで、ほんの一瞬だけ沈む
-      const dip = !caught && this.clock - this.snapAt < 0.1 ? 1 : 0;
+      const land = this.clock - this.snapAt - DASH_TIME;
+      const dip = !caught && land > 0 && land < 0.12 ? 1 : 0;
       this.at(img, d.x, d.y, d.z + (caught ? 0 : 2) - dip).setDepth((d.x + d.y) * 10 + (i === 0 && v.collapsed ? 30 : 0));
       this.at(shade, d.x, d.y).setVisible(caught).setDepth(-30);
     });
@@ -544,7 +601,7 @@ class Office extends Phaser.Scene {
     const { marker, bang, vein, ghost, glint, steamL, steamR } = this.s;
     const me = this.people[0]!;
     const caught = v.boss === 'caught';
-    this.at(marker, me.x - 0.05, me.y + 0.05, 39 + Math.round(Math.sin(t * 4) * 1.6)).setVisible(!party && !caught && !v.collapsed);
+    this.at(marker, me.x - 0.05, me.y + 0.05, 39 + Math.round(Math.sin(t * 4) * 1.6)).setVisible(!party && !caught && !v.collapsed && t - this.snapAt > DASH_TIME);
 
     const pop = 1 - Math.exp(-v.progress * 30);
     const shake = Math.round(Math.sin(t * 40));
@@ -565,7 +622,8 @@ class Office extends Phaser.Scene {
 
     const head = iso(me.x, me.y, 16);
     ghost.setVisible(v.collapsed).setFrame(Math.floor(t * 3) % 2).setPosition(Math.round(head.x - 6 + Math.sin(t * 1.7) * 3), Math.round(head.y - 12 + Math.sin(t * 2.3) * 3));
-    const burst = t - this.levelAt;
+    const dodged = t - this.dodgeAt;
+    const burst = Math.min(t - this.levelAt, dodged);
     this.stars.forEach((s, i) => {
       if (v.collapsed) {
         const a = t * 3.2 + (i * Math.PI * 2) / 3;
@@ -576,13 +634,13 @@ class Office extends Phaser.Scene {
       // レベルアップの火花
       const a = (i * Math.PI) / 4;
       const r = 14 + burst * 70;
-      s.setVisible(party > 0 && burst < 0.35);
+      s.setVisible((party > 0 || dodged < 0.35) && burst < 0.35);
       const p = iso(me.x, me.y, 22);
       s.setPosition(Math.round(p.x + Math.cos(a) * r), Math.round(p.y + Math.sin(a) * r * 0.8));
     });
 
     // 何事もなかった顔で、メガネだけが光る
-    const g = t - this.snapAt;
+    const g = t - this.snapAt - DASH_TIME;
     const clerk = iso(SEATS[6]!.x, SEATS[6]!.y, 25);
     glint.setVisible(!party && g > 0.04 && g < 0.26).setPosition(Math.round(clerk.x - 5), Math.round(clerk.y));
   }

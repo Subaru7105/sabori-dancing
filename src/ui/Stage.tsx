@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Session } from '../app/session';
+import type { StageCue } from '../game/contracts';
 import { DOOR_ANCHOR, STAGE_HEIGHT, STAGE_WIDTH } from '../game/render/layout';
 
-interface Pop {
-  id: number;
-  kind: 'sun' | 'step';
-  stage: number;
-}
+type Pop = { id: number } & StageCue;
 
 /** ドットが均等に並ぶよう、なるべく整数倍で表示する */
 function fit(width: number, height: number) {
@@ -50,8 +47,9 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
   useEffect(() => {
     let id = 0;
     return session.onCue((cue) => {
-      if (cue.type === 'sun') setPops([{ id: ++id, kind: 'sun', stage: 0 }]);
-      if (cue.type === 'footstep') setPops((p) => [...p.slice(-3), { id: ++id, kind: 'step', stage: cue.stage }]);
+      if (cue.type === 'sun') setPops([{ id: ++id, ...cue }]);
+      if (cue.type === 'dodge') setPops([{ id: ++id, ...cue }]);
+      if (cue.type === 'footstep') setPops((p) => [...p.slice(-3), { id: ++id, ...cue }]);
     });
   }, [session]);
 
@@ -60,9 +58,14 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
       <div className="stage" style={size}>
         <div className="stage-canvas" ref={canvas} role="img" aria-label="オフィス全体を斜め上から見た図" />
         {playing && pops.map((p) =>
-          p.kind === 'sun' ? (
+          p.type === 'dodge' ? (
+            <span key={`dodge${p.id}`} className="pop-dodge" data-rank={p.rank} role="status">
+              {p.rank === 'god' ? '神回避！！' : '危なかった……！！'}
+              <b>+{p.points}</b>
+            </span>
+          ) : p.type === 'sun' ? (
             <span key={`sun${p.id}`} className="pop-sun">スンッ</span>
-          ) : silent ? (
+          ) : silent && p.type === 'footstep' ? (
             <span key={`step${p.id}`} className="pop-step" data-stage={p.stage} style={at(DOOR_ANCHOR)}>コツ</span>
           ) : null,
         )}

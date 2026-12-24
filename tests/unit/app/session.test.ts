@@ -4,7 +4,7 @@ import type { AudioPort } from '../../../src/game/contracts';
 
 const NAMES = [
   'unlock', 'setVolumes', 'suspend', 'resume', 'startMusic', 'stopMusic', 'setDucked', 'footstep', 'doorOpen',
-  'doorClose', 'slackStart', 'sun', 'levelUp', 'mirrorBall', 'key', 'copier', 'caught', 'overwork',
+  'doorClose', 'slackStart', 'sun', 'dodge', 'levelUp', 'mirrorBall', 'key', 'copier', 'caught', 'overwork',
 ] as const;
 
 function setup() {
@@ -34,7 +34,7 @@ describe('Session', () => {
     const { s, log, until } = setup();
     s.start();
     until(() => s.getUi().canSlack);
-    s.engine!.state.score.points = 49.9;
+    s.engine!.state.score.points = 299;
     s.engine!.state.score.level = 4;
     s.press();
     expect(log.some((l) => l.startsWith('startMusic'))).toBe(false);
@@ -57,6 +57,22 @@ describe('Session', () => {
     expect(steps[0]).toBeLessThan(steps.at(-1)!);
     expect(log.filter((l) => l === 'key')).toHaveLength(0);
     expect(log.indexOf('setDucked:false')).toBeLessThan(log.indexOf('doorOpen'));
+  });
+
+  it('回避ボーナスでLv.5に届いても、仕事中にBGMは始まらない', () => {
+    const { s, log, until } = setup();
+    s.start();
+    until(() => s.getUi().canSlack);
+    s.press();
+    until(() => s.view().atDoor);
+    s.release();
+    s.engine!.state.score.points = 299;
+    s.engine!.state.score.level = 4;
+    log.length = 0;
+    until(() => s.getUi().phase === 'BOSS_ENTERING');
+    expect(s.getUi()).toMatchObject({ level: 5, slacking: false });
+    expect(log.some((l) => l.startsWith('dodge'))).toBe(true);
+    expect(log.some((l) => l.startsWith('startMusic') || l === 'mirrorBall')).toBe(false);
   });
 
   it('見つかると寸劇のあとに結果を出し、自己ベストを保存する', () => {

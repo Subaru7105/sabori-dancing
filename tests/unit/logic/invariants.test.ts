@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { minScoreOf } from '../../../src/game/systems/score';
 import { BALANCE } from '../../../src/config/balance';
 import { seededRng, setup } from './helpers';
 
@@ -26,14 +27,17 @@ function play(seed: number, careful: boolean, maxCycles: number) {
     g.update(dt);
 
     expect(s.score.points).toBeGreaterThanOrEqual(points);
-    if (working) expect(s.score.points).toBe(points);
     expect(s.score.level).toBeGreaterThanOrEqual(level);
-    expect(s.score.level).toBe(BALANCE.levels.filter((l) => s.score.points + 1e-6 >= l.minScore).length);
+    expect(s.score.points + 1e-6).toBeGreaterThanOrEqual(minScoreOf(s.score.level, BALANCE));
+    expect(s.score.points).toBeLessThan(minScoreOf(s.score.level + 1, BALANCE));
     expect(s.gauge.value).toBeGreaterThanOrEqual(0);
     expect(s.gauge.value).toBeLessThanOrEqual(s.gauge.max);
     if (s.player === 'WORKING') expect(s.gauge.slackTime).toBe(0);
     else expect(g.canSlack || s.over === 'caught').toBe(true);
 
+    // 仕事中に増えてよいのは、ギリギリ回避の分だけ
+    const bonus = events.slice(seen).reduce((n, e) => n + (e.type === 'dodge' ? e.points : 0), 0);
+    if (working) expect(s.score.points).toBeCloseTo(points + bonus, 9);
     points = s.score.points;
     level = s.score.level;
     for (; seen < events.length; seen++) {
@@ -45,11 +49,11 @@ function play(seed: number, careful: boolean, maxCycles: number) {
 }
 
 describe('でたらめに遊んでも壊れない', () => {
-  it.each([[1], [2], [3], [4], [5]])('ドアが開く前に必ず離せば、何周しても見つからない (seed=%s)', (seed) => {
+  it.each([[1], [2], [3], [4], [5]])('ドアが開く前に必ず離せば、見つかることはない (seed=%s)', (seed) => {
     const { s, cycles } = play(seed, true, 15);
-    expect(s.over).toBeNull();
-    expect(cycles).toBe(15);
-    expect(s.score.level).toBe(6);
+    expect(s.over).not.toBe('caught');
+    expect(cycles).toBeGreaterThan(1);
+    expect(s.score.level).toBeGreaterThanOrEqual(6);
   });
 
   it.each([[11], [12], [13], [14], [15]])('離さなければいずれ終わり、終了の通知は一度だけ (seed=%s)', (seed) => {

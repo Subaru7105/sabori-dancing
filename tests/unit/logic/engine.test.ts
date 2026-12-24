@@ -41,13 +41,13 @@ describe('上司の状態遷移', () => {
       expect(v).toBeLessThanOrEqual(b);
     };
     toPhase('BOSS_PRESENT');
-    inRange(s.boss.duration, [4, 6]);
+    inRange(s.boss.duration, BALANCE.time.firstPresent);
     toPhase('BOSS_AWAY');
-    inRange(s.boss.duration - BALANCE.time.leaving, [8, 18]);
+    inRange(s.boss.duration - BALANCE.time.leaving, BALANCE.time.away);
     toPhase('RETURN_WARNING');
-    inRange(s.boss.duration, [3, 4]);
+    inRange(s.boss.duration, BALANCE.time.warning);
     toPhase('BOSS_PRESENT');
-    inRange(s.boss.duration, [6, 10]);
+    inRange(s.boss.duration, BALANCE.time.present);
   });
 
   it('isOut は、ドアが閉まってから足音が始まるまでの間だけ true になる', () => {
@@ -168,7 +168,7 @@ describe('フレームレート', () => {
       toPhase('GAME_OVER', dt);
       return s.score.points;
     };
-    expect(Math.abs(run(1 / 144) - run(1 / 15))).toBeLessThan(0.1);
+    expect(run(1 / 144) / run(1 / 15)).toBeCloseTo(1, 2);
   });
 
   it('一度に大きく進めても、細かく進めたときと同じイベントが起きる', () => {

@@ -1,5 +1,6 @@
 import type { AudioPort, Volumes } from '../contracts';
-import type { SlackingLevel } from '../core/types';
+import { DASH_TIME } from '../../config/balance';
+import type { DodgeRank, SlackingLevel } from '../core/types';
 import { Music } from './music';
 import { createNoise, Synth } from './synth';
 
@@ -165,9 +166,23 @@ export class AudioManager implements AudioPort {
     const rig = this.audible();
     if (!rig) return;
     const { sfx } = rig;
-    const at = rig.ctx.currentTime;
+    const now = rig.ctx.currentTime;
+    sfx.noise({ at: now, type: 'bandpass', freq: [900, 5200], q: 1.4, dur: DASH_TIME, vol: 0.4, attack: 0.03 });
+    const at = now + DASH_TIME;
     sfx.noise({ at, type: 'bandpass', freq: [6500, 1400], q: 1.2, dur: 0.08, vol: 0.9, attack: 0.012 });
     sfx.tone({ at: at + 0.045, type: 'triangle', freq: [620, 210], dur: 0.095, vol: 0.45 });
+  }
+
+  /** ドアの「ガチャッ」と重ならないよう、一拍おいて鳴らす */
+  dodge(rank: DodgeRank) {
+    const rig = this.audible();
+    if (!rig) return;
+    const at = rig.ctx.currentTime + 0.4;
+    const melody = rank === 'god' ? [1047, 1319, 1568, 2093, 2637] : [784, 1047];
+    melody.forEach((freq, i) => {
+      const last = i === melody.length - 1;
+      rig.sfx.tone({ at: at + i * 0.07, type: 'triangle', freq, dur: last ? 0.4 : 0.12, vol: 0.24 });
+    });
   }
 
   // mirrorBall() と同時に鳴っても濁らないよう、BGMの調の五音で揃え、音域を分ける

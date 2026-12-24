@@ -63,7 +63,7 @@ button {
 }
 button:hover { background: #fff8ea; }
 button:active { transform: translateY(4px); box-shadow: none; }
-button:focus-visible, input:focus-visible { outline: 3px solid var(--mustard); outline-offset: 3px; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--mustard); outline-offset: 3px; }
 button.primary { background: var(--red); color: #fff; box-shadow: 0 4px 0 var(--red-dark); }
 button.primary:hover { background: #dc4a3b; }
 .pause { display: flex; justify-content: center; align-items: center; gap: 5px; width: 48px; padding: 0; background: var(--night-2); box-shadow: none; }
@@ -75,15 +75,22 @@ button.primary:hover { background: #dc4a3b; }
 .stage { position: relative; }
 .stage-canvas { width: 100%; height: 100%; }
 .stage canvas { display: block; pointer-events: none; }
-.pop-sun, .pop-step { position: absolute; pointer-events: none; white-space: nowrap; font-weight: 700; text-shadow: 3px 0 var(--ink), -3px 0 var(--ink), 0 3px var(--ink), 0 -3px var(--ink), 2px 2px var(--ink), -2px 2px var(--ink), 2px -2px var(--ink), -2px -2px var(--ink); }
+.pop-sun, .pop-step, .pop-dodge { position: absolute; pointer-events: none; white-space: nowrap; font-weight: 700; text-shadow: 3px 0 var(--ink), -3px 0 var(--ink), 0 3px var(--ink), 0 -3px var(--ink), 2px 2px var(--ink), -2px 2px var(--ink), 2px -2px var(--ink), -2px -2px var(--ink); }
 .pop-sun {
   left: 50%; top: 14%;
   font-size: clamp(40px, 12vw, 80px); line-height: 1;
   color: var(--paper);
-  animation: sun 0.6s forwards;
+  animation: sun 0.6s 0.28s both;
 }
+.pop-dodge {
+  left: 50%; top: 20%; display: grid; justify-items: center;
+  font-size: clamp(24px, 7vw, 44px); line-height: 1.15; color: var(--paper);
+  animation: sun 1.6s 0.15s both;
+}
+.pop-dodge[data-rank='god'] { font-size: clamp(38px, 11vw, 72px); color: var(--mustard); }
+.pop-dodge b { color: #ff8a75; }
 @keyframes sun {
-  0% { transform: translate(-50%, -50%) scale(1.15); }
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); }
   12%, 60% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
   100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
 }
@@ -135,6 +142,13 @@ button.primary:hover { background: #dc4a3b; }
 .result .final dd { font-size: 48px; line-height: 1.1; color: var(--red); }
 .result em { margin-left: 8px; font-style: normal; font-size: 16px; color: var(--red); }
 
+.share {
+  width: 100%; min-height: 48px; display: grid; place-items: center;
+  background: #111; color: #fff; text-decoration: none; box-shadow: 0 4px 0 #6d6259;
+}
+.share:hover { background: #333; }
+.share:active { transform: translateY(4px); box-shadow: none; }
+
 /* 横向きのスマートフォン: 操作部を右に置いて、オフィスの高さを確保する */
 @media (max-height: 520px) and (orientation: landscape) {
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 230px; gap: 4px 12px; }
@@ -147,6 +161,10 @@ button.primary:hover { background: #dc4a3b; }
   .pause { grid-row: 1; grid-column: 2; }
   .sabori { min-height: 120px; }
   .title-head h1 { font-size: 32px; }
+  .card { gap: 10px; padding: 14px 20px; }
+  .result { padding-top: 20px; width: min(100%, 460px); }
+  .result .final dd { font-size: 34px; }
+  .result dl div { padding: 2px 0; }
 }
 @media (max-width: 430px) {
   .hud { gap: 8px 12px; }

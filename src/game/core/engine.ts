@@ -1,8 +1,9 @@
 import type { Balance } from '../../config/balance';
 import { createBoss, isSlackable, nextPhase } from '../systems/boss';
+import { judgeDodge } from '../systems/dodge';
 import { planFootsteps, type Footstep } from '../systems/footsteps';
 import { createGauge, drainGauge, recoverGauge } from '../systems/gauge';
-import { addSlackScore, createScore } from '../systems/score';
+import { addPoints, createScore, pointsPerSec } from '../systems/score';
 import type { BossPhase, GameEvent, GameOverReason, GameState } from './types';
 
 /** 1回の計算で進める最大秒数。フレームレートが低くても結果が変わらないよう細かく刻む */
@@ -13,6 +14,8 @@ export class GameEngine {
   /** 進行中に直接書き換わる。過去の値が必要なら、読む側で控えておく */
   readonly state: GameState;
   private footsteps: Footstep[] = [];
+  /** 足音の間に仕事へ戻ったとき、ドアが開くまで残っていた秒数 */
+  private margin = Infinity;
 
   constructor(
     private readonly cfg: Balance,
@@ -36,13 +39,18 @@ export class GameEngine {
   press(): void {
     if (!this.canSlack || this.state.player === 'SLACKING') return;
     this.state.player = 'SLACKING';
+    this.margin = Infinity;
     this.emit({ type: 'slackStart' });
   }
 
   release(): void {
     if (this.state.over || this.state.player === 'WORKING') return;
+    const { boss, gauge } = this.state;
+    if (boss.phase === 'RETURN_WARNING' && gauge.slackTime >= this.cfg.dodge.minSlack) {
+      this.margin = boss.duration - boss.elapsed;
+    }
     this.state.player = 'WORKING';
-    this.state.gauge.slackTime = 0;
+    gauge.slackTime = 0;
     this.emit({ type: 'slackStop' });
   }
 
@@ -72,9 +80,22 @@ export class GameEngine {
 
   private tickPlayer(dt: number): void {
     const { player, gauge, score } = this.state;
-    if (player === 'WORKING') return drainGauge(gauge, this.cfg.gauge, dt);
+    if (player === 'WORKING') return drainGauge(gauge, this.cfg.gauge, score.level, dt);
     recoverGauge(gauge, this.cfg.gauge, dt);
-    for (const level of addSlackScore(score, this.cfg, dt)) this.emit({ type: 'levelUp', level });
+    this.gain(pointsPerSec(score.level, this.cfg) * dt);
+  }
+
+  private gain(points: number): void {
+    for (const level of addPoints(this.state.score, this.cfg, points)) this.emit({ type: 'levelUp', level });
+  }
+
+  private rewardDodge(): void {
+    const dodge = judgeDodge(this.margin, this.cfg.dodge);
+    this.margin = Infinity;
+    if (!dodge) return;
+    const points = dodge.worth * pointsPerSec(this.state.score.level, this.cfg);
+    this.emit({ type: 'dodge', rank: dodge.rank, points });
+    this.gain(points);
   }
 
   private emitDueFootsteps(): void {
@@ -91,7 +112,9 @@ export class GameEngine {
     if (phase === 'RETURN_WARNING') this.footsteps = planFootsteps(duration, this.cfg.footsteps);
     this.enter(phase, duration);
     // 見つかる判定は、ドアが開いたこの一度だけ
-    if (phase === 'BOSS_ENTERING' && this.state.player === 'SLACKING') this.finish('caught');
+    if (phase !== 'BOSS_ENTERING') return;
+    if (this.state.player === 'SLACKING') this.finish('caught');
+    else this.rewardDodge();
   }
 
   private enter(phase: BossPhase, duration: number): void {
