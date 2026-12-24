@@ -112,7 +112,7 @@ export class GameEngine {
   private advance(): void {
     const current = this.state.boss.phase;
     if (current === 'GAME_OVER') return;
-    const { phase, duration } = nextPhase(current, this.cfg, this.rng);
+    const { phase, duration } = nextPhase(current, this.cfg, this.rng, this.state.returns);
     if (phase === 'RETURN_WARNING') this.footsteps = planFootsteps(duration, this.cfg.footsteps);
     this.enter(phase, duration);
     // 見つかる判定は、ドアが開いたこの一度だけ

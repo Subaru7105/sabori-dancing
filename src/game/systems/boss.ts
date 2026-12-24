@@ -14,6 +14,8 @@ export function nextPhase(
   phase: Exclude<BossPhase, 'GAME_OVER'>,
   { time }: Balance,
   rng: () => number,
+  /** 上司がこれまでに戻ってきた回数 */
+  returns: number,
 ): { phase: BossPhase; duration: number } {
   switch (phase) {
     case 'READY':
@@ -21,7 +23,7 @@ export function nextPhase(
     case 'BOSS_PRESENT':
       return { phase: 'BOSS_AWAY', duration: time.leaving + pick(time.away, rng) };
     case 'BOSS_AWAY':
-      return { phase: 'RETURN_WARNING', duration: pick(time.warning, rng) };
+      return { phase: 'RETURN_WARNING', duration: pick(time.warning, rng) + (time.warningGrace[returns] ?? 0) };
     case 'RETURN_WARNING':
       return { phase: 'BOSS_ENTERING', duration: time.entering };
     case 'BOSS_ENTERING':

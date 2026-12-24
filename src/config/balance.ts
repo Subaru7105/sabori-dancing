@@ -15,6 +15,11 @@ export interface Balance {
     away: Range;
     /** 足音が聞こえ始めてからドアが開くまで（サボれるが危険） */
     warning: Range;
+    /**
+     * 初めての人が慣れるための猶予。要素 i は、上司が i 回戻ったあとの足音に足す秒数。
+     * 長くしすぎると、足音が止まった瞬間に戻っても回避ボーナスの範囲に入らなくなる
+     */
+    warningGrace: readonly number[];
     /** ドアが開いてから上司が着席するまで */
     entering: number;
   };
@@ -60,6 +65,7 @@ export const BALANCE: Balance = {
     leaving: 2.2,
     away: [4, 8],
     warning: [3, 4],
+    warningGrace: [2, 1.5, 1],
     entering: 2.2,
   },
   gauge: { max: 100, workDrainPerSec: 1, workDrainPerLevel: 0.17, encoreDrainPerReturn: 10, recoverDelay: 2, recoverPerSec: 2 },
