@@ -1,0 +1,72 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { Session } from '../app/session';
+import { DOOR_ANCHOR, STAGE_HEIGHT, STAGE_WIDTH } from '../game/render/layout';
+
+interface Pop {
+  id: number;
+  kind: 'sun' | 'step';
+  stage: number;
+}
+
+/** ドットが均等に並ぶよう、なるべく整数倍で表示する */
+function fit(width: number, height: number) {
+  const dpr = window.devicePixelRatio || 1;
+  const exact = Math.min((width * dpr) / STAGE_WIDTH, (height * dpr) / STAGE_HEIGHT);
+  const whole = Math.floor(exact);
+  const scale = (whole / exact > 0.85 ? whole : exact) / dpr;
+  return { width: STAGE_WIDTH * scale, height: STAGE_HEIGHT * scale };
+}
+
+const at = (p: { x: number; y: number }): CSSProperties => ({
+  left: `${(p.x / STAGE_WIDTH) * 100}%`,
+  top: `${(p.y / STAGE_HEIGHT) * 100}%`,
+});
+
+export function Stage({ session, silent, playing }: { session: Session; silent: boolean; playing: boolean }) {
+  const area = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [pops, setPops] = useState<Pop[]>([]);
+
+  useEffect(() => {
+    const el = area.current!;
+    const resize = new ResizeObserver(() => setSize(fit(el.clientWidth, el.clientHeight)));
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let destroy: (() => void) | null = null;
+    let cancelled = false;
+    void import('../game/render/stage').then(({ createStage }) => {
+      if (!cancelled) destroy = createStage(canvas.current!, session);
+    });
+    return () => {
+      cancelled = true;
+      destroy?.();
+    };
+  }, [session]);
+
+  useEffect(() => {
+    let id = 0;
+    return session.onCue((cue) => {
+      if (cue.type === 'sun') setPops([{ id: ++id, kind: 'sun', stage: 0 }]);
+      if (cue.type === 'footstep') setPops((p) => [...p.slice(-3), { id: ++id, kind: 'step', stage: cue.stage }]);
+    });
+  }, [session]);
+
+  return (
+    <div className="stage-area" ref={area}>
+      <div className="stage" style={size}>
+        <div className="stage-canvas" ref={canvas} role="img" aria-label="オフィス全体を斜め上から見た図" />
+        {playing && pops.map((p) =>
+          p.kind === 'sun' ? (
+            <span key={`sun${p.id}`} className="pop-sun">スンッ</span>
+          ) : silent ? (
+            <span key={`step${p.id}`} className="pop-step" data-stage={p.stage} style={at(DOOR_ANCHOR)}>コツ</span>
+          ) : null,
+        )}
+      </div>
+    </div>
+  );
+}

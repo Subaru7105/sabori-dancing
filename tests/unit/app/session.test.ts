@@ -1,0 +1,111 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RESULT_DELAY, Session } from '../../../src/app/session';
+import type { AudioPort } from '../../../src/game/contracts';
+
+const NAMES = [
+  'unlock', 'setVolumes', 'suspend', 'resume', 'startMusic', 'stopMusic', 'setDucked', 'footstep', 'doorOpen',
+  'doorClose', 'slackStart', 'sun', 'levelUp', 'mirrorBall', 'key', 'copier', 'caught', 'overwork',
+] as const;
+
+function setup() {
+  const log: string[] = [];
+  const audio = Object.fromEntries(
+    NAMES.map((n) => [n, (...a: unknown[]) => void log.push(a.length ? `${n}:${JSON.stringify(a[0])}` : n)]),
+  ) as unknown as AudioPort;
+  const s = new Session(audio);
+  const until = (cond: () => boolean) => {
+    for (let i = 0; i < 20000 && !cond(); i++) s.tick(1 / 60);
+    expect(cond()).toBe(true);
+  };
+  return { s, log, until };
+}
+
+describe('Session', () => {
+  let store: Map<string, string>;
+  beforeEach(() => {
+    store = new Map();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+  });
+
+  it('Lv.5でミラーボールとBGMが始まり、離すと即座に止まる', () => {
+    const { s, log, until } = setup();
+    s.start();
+    until(() => s.getUi().canSlack);
+    s.engine!.state.score.points = 49.9;
+    s.engine!.state.score.level = 4;
+    s.press();
+    expect(log.some((l) => l.startsWith('startMusic'))).toBe(false);
+    until(() => s.getUi().level === 5);
+    expect(log).toContain('mirrorBall');
+    expect(log).toContain('startMusic:5');
+    log.length = 0;
+    s.release();
+    expect(log).toEqual(['stopMusic', 'sun']);
+    expect(s.view().slacking).toBe(false);
+  });
+
+  it('足音の間だけBGMを下げ、近づくほど大きい足音を鳴らす', () => {
+    const { s, log, until } = setup();
+    s.start();
+    until(() => s.getUi().phase === 'RETURN_WARNING');
+    log.length = 0;
+    until(() => s.getUi().phase === 'BOSS_ENTERING');
+    const steps = log.filter((l) => l.startsWith('footstep')).map((l) => Number(l.split(':')[1]));
+    expect(steps[0]).toBeLessThan(steps.at(-1)!);
+    expect(log.filter((l) => l === 'key')).toHaveLength(0);
+    expect(log.indexOf('setDucked:false')).toBeLessThan(log.indexOf('doorOpen'));
+  });
+
+  it('見つかると寸劇のあとに結果を出し、自己ベストを保存する', () => {
+    const { s, log, until } = setup();
+    s.start();
+    until(() => s.getUi().canSlack);
+    s.press();
+    until(() => s.getUi().over === 'caught');
+    expect(s.getUi().screen).toBe('playing');
+    expect(s.view().boss).toBe('caught');
+    expect(log).toContain('caught');
+    s.tick(RESULT_DELAY);
+    expect(s.getUi()).toMatchObject({ screen: 'result', newBest: true, best: s.getUi().score });
+    expect(setup().s.getUi().best).toBe(s.getUi().score);
+  });
+
+  it('上司の外出中に過労で倒れても、上司は席に瞬間移動しない', () => {
+    const { s, until } = setup();
+    s.start();
+    until(() => s.getUi().canSlack);
+    s.view();
+    s.engine!.state.gauge.value = 0.01;
+    until(() => s.getUi().over === 'overwork');
+    expect(s.view()).toMatchObject({ boss: 'out', collapsed: true, slacking: false });
+  });
+
+  it('一時停止すると仕事に戻り、時間が進まない', () => {
+    const { s, log, until } = setup();
+    s.start();
+    until(() => s.getUi().canSlack);
+    s.press();
+    s.tick(0.5);
+    s.pause();
+    expect(s.getUi()).toMatchObject({ paused: true, slacking: false });
+    expect(log).toContain('suspend');
+    const before = JSON.stringify(s.engine!.state);
+    s.tick(5);
+    s.press();
+    expect(JSON.stringify(s.engine!.state)).toBe(before);
+  });
+
+  it('localStorage が使えなくても動く', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => { throw new Error('denied'); },
+      setItem: () => { throw new Error('denied'); },
+    });
+    const { s } = setup();
+    s.setVolumes({ sfx: 0, bgm: 0.5 });
+    s.start();
+    expect(s.getUi().volumes).toEqual({ sfx: 0, bgm: 0.5 });
+  });
+});

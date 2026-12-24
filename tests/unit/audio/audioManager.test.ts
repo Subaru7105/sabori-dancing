@@ -1,0 +1,289 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BPM } from '../../../src/config/balance';
+import { AudioManager } from '../../../src/game/audio/audioManager';
+import { FakeAudioContext, levelAt } from './fakeAudioContext';
+
+const STEP = 60 / BPM / 4;
+const SOUNDS = [
+  'doorOpen', 'doorClose', 'slackStart', 'sun', 'levelUp', 'mirrorBall', 'key', 'copier', 'caught', 'overwork',
+] as const;
+
+let ctx: FakeAudioContext;
+let create: ReturnType<typeof vi.fn<() => AudioContext>>;
+let audio: AudioManager;
+
+/** タイマーと音の時刻を、一緒に少しずつ進める */
+function play(sec: number) {
+  for (let i = 0; i < Math.round(sec / 0.01); i++) {
+    ctx.advance(0.01);
+    vi.advanceTimersByTime(10);
+  }
+}
+const loudest = (t = ctx.currentTime) => Math.max(0, ...ctx.sources.map((s) => levelAt(s, t)));
+/** 今から1秒間の最大音量。予約済みの音だけを見る */
+const loudestAhead = (from = 0) => {
+  let max = 0;
+  for (let t = from; t < 1; t += 0.002) max = Math.max(max, loudest(ctx.currentTime + t));
+  return max;
+};
+const callEverything = () => {
+  audio.setVolumes({ sfx: 1, bgm: 1 });
+  audio.suspend();
+  audio.resume();
+  audio.startMusic(6);
+  audio.setDucked(true);
+  audio.footstep(0.3);
+  SOUNDS.forEach((s) => audio[s]());
+  audio.stopMusic();
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  ctx = new FakeAudioContext();
+  create = vi.fn(() => ctx as unknown as AudioContext);
+  audio = new AudioManager(create);
+});
+afterEach(() => vi.useRealTimers());
+
+describe('unlock() の前と、音を出せない環境', () => {
+  it('unlock前は何もせず、例外も投げない', () => {
+    expect(callEverything).not.toThrow();
+    expect(create).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('unlock前に設定した音量を覚えている', () => {
+    audio.setVolumes({ sfx: 0, bgm: 0.5 });
+    audio.unlock();
+    audio.doorOpen();
+    expect(ctx.live().length).toBeGreaterThan(0);
+    expect(loudestAhead()).toBe(0);
+    audio.startMusic(5);
+    expect(loudestAhead()).toBeGreaterThan(0);
+  });
+
+  it('unlockを繰り返してもコンテキストは一つだけ', () => {
+    audio.unlock();
+    audio.unlock();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('AudioContextがなくても例外を投げない', () => {
+    expect(typeof AudioContext).toBe('undefined');
+    audio = new AudioManager();
+    expect(() => audio.unlock()).not.toThrow();
+    expect(callEverything).not.toThrow();
+  });
+
+  it('resume()が拒否されても握りつぶし、次のunlockで鳴るようになる', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    ctx.rejectResume = true;
+    audio.unlock();
+    audio.resume();
+    vi.useRealTimers();
+    await new Promise((r) => setTimeout(r, 10));
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+
+    audio.doorOpen();
+    expect(ctx.sources).toHaveLength(0);
+    ctx.rejectResume = false;
+    audio.unlock();
+    audio.doorOpen();
+    expect(ctx.sources.length).toBeGreaterThan(0);
+  });
+});
+
+describe('音量', () => {
+  beforeEach(() => audio.unlock());
+
+  it.each(SOUNDS)('%s は鳴り、2.5秒以内に後始末まで終わる', (name) => {
+    const idle = ctx.connected.size;
+    audio[name]();
+    expect(loudestAhead()).toBeGreaterThan(0);
+    play(2.5);
+    expect(ctx.live()).toHaveLength(0);
+    expect(ctx.connected.size).toBe(idle);
+  });
+
+  it('音量0では、それぞれ完全に無音になる', () => {
+    audio.setVolumes({ sfx: 0, bgm: 1 });
+    audio.footstep(1);
+    expect(loudestAhead()).toBe(0);
+    audio.startMusic(6);
+    expect(loudestAhead()).toBeGreaterThan(0);
+    audio.setVolumes({ sfx: 1, bgm: 0 });
+    audio.stopMusic();
+    play(1);
+    audio.startMusic(6);
+    expect(loudestAhead()).toBe(0);
+  });
+
+  it('音量は連続的に効く', () => {
+    audio.startMusic(5);
+    const full = loudestAhead();
+    audio.setVolumes({ sfx: 1, bgm: 0.25 });
+    expect(loudestAhead()).toBeCloseTo(full * 0.25, 5);
+  });
+
+  it('足音は近いほど大きい', () => {
+    const levels = [0.3, 0.6, 1].map((l) => {
+      audio.footstep(l);
+      const level = loudestAhead();
+      play(1);
+      return level;
+    });
+    expect(levels[0]).toBeGreaterThan(0);
+    expect(levels[1]).toBeGreaterThan(levels[0] * 1.2);
+    expect(levels[2]).toBeGreaterThan(levels[1] * 1.2);
+  });
+});
+
+describe('足音の間のBGM', () => {
+  beforeEach(() => audio.unlock());
+
+  it('下がり、曲をかけ直しても下がったままで、解除すると戻る', () => {
+    audio.startMusic(5);
+    const normal = loudestAhead();
+    audio.setDucked(true);
+    play(0.1);
+    audio.stopMusic();
+    audio.startMusic(5);
+    const ducked = loudestAhead();
+    expect(ducked).toBeGreaterThan(0);
+    expect(ducked).toBeLessThan(normal * 0.3);
+
+    audio.stopMusic();
+    audio.setDucked(false);
+    play(2);
+    audio.startMusic(5);
+    expect(loudestAhead()).toBeCloseTo(normal, 2);
+  });
+
+  it('最初の一歩は、BGMが下がりきってから鳴る', () => {
+    audio.startMusic(5);
+    play(0.5);
+    const before = ctx.sources.length;
+    audio.setDucked(true);
+    audio.footstep(0.3);
+    const first = Math.min(...ctx.sources.slice(before).map((s) => s.startAt));
+    expect(first - ctx.currentTime).toBeCloseTo(0.05, 5);
+    play(0.6);
+    const next = ctx.sources.length;
+    audio.stopMusic();
+    audio.footstep(0.3);
+    expect(ctx.sources[next].startAt).toBe(ctx.currentTime);
+  });
+});
+
+describe('BGMの開始と停止', () => {
+  beforeEach(() => audio.unlock());
+
+  it('stopMusicで、予約済みの音とサボり中の効果音もすぐ消える', () => {
+    audio.startMusic(6);
+    play(1);
+    audio.mirrorBall();
+    audio.levelUp();
+    expect(loudestAhead(0.01)).toBeGreaterThan(0);
+    audio.stopMusic();
+    expect(loudestAhead(0.006)).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    play(0.5);
+    expect(ctx.live()).toHaveLength(0);
+  });
+
+  it('stopMusicの直後のスンッは消えず、BGMもすぐ再開できる', () => {
+    audio.startMusic(5);
+    play(0.5);
+    audio.stopMusic();
+    audio.sun();
+    expect(loudestAhead(0.01)).toBeGreaterThan(0);
+    play(0.3);
+    audio.startMusic(5);
+    play(0.05);
+    expect(loudest()).toBeGreaterThan(0);
+  });
+
+  it('再生中のstartMusicは重ねて鳴らさず、編曲だけを変える', () => {
+    const voices = (level: number, repeat: number) => {
+      const from = ctx.sources.length;
+      for (let i = 0; i < repeat; i++) {
+        audio.startMusic(level);
+        play(2 / repeat);
+      }
+      expect(vi.getTimerCount()).toBe(1);
+      audio.stopMusic();
+      return ctx.sources.length - from;
+    };
+    const disco = voices(5, 1);
+    expect(voices(5, 5)).toBe(disco);
+    expect(voices(6, 1)).toBeGreaterThan(disco);
+  });
+
+  it('高速に連打しても、ノードとタイマーが残らない', () => {
+    const idle = ctx.connected.size;
+    for (let i = 0; i < 200; i++) {
+      audio.startMusic(6);
+      audio.slackStart();
+      if (i % 3 === 0) play(0.02);
+      audio.stopMusic();
+      audio.stopMusic();
+      audio.sun();
+    }
+    play(1);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(ctx.live()).toHaveLength(0);
+    expect(ctx.connected.size).toBe(idle);
+  });
+});
+
+describe('一時停止と遅れたタイマー', () => {
+  beforeEach(() => audio.unlock());
+
+  it('一時停止中は音もタイマーも動かず、再開すると続きから鳴る', () => {
+    audio.startMusic(5);
+    play(1);
+    audio.suspend();
+    const count = ctx.sources.length;
+    play(10);
+    audio.footstep(1);
+    audio.key();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(ctx.sources).toHaveLength(count);
+
+    audio.resume();
+    expect(ctx.sources.length - count).toBeLessThan(20);
+    play(1);
+    expect(ctx.sources.length).toBeGreaterThan(count + 20);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('一時停止中に止めたBGMは、再開しても鳴らない', () => {
+    audio.startMusic(5);
+    audio.suspend();
+    audio.stopMusic();
+    audio.resume();
+    expect(vi.getTimerCount()).toBe(0);
+    play(0.5);
+    expect(ctx.live()).toHaveLength(0);
+  });
+
+  it('タイマーが10秒遅れても、過ぎた音をまとめて鳴らさず、拍も保つ', () => {
+    audio.startMusic(5);
+    const origin = Math.min(...ctx.sources.map((s) => s.startAt));
+    play(0.5);
+    ctx.advance(10);
+    const from = ctx.sources.length;
+    vi.advanceTimersByTime(40);
+    const added = ctx.sources.slice(from);
+    const times = new Set(added.map((s) => s.startAt));
+    expect(times.size).toBeGreaterThan(0);
+    expect(times.size).toBeLessThanOrEqual(2);
+    for (const t of times) {
+      expect(t).toBeGreaterThanOrEqual(ctx.currentTime);
+      const steps = (t - origin) / STEP;
+      expect(steps).toBeCloseTo(Math.round(steps), 5);
+    }
+  });
+});

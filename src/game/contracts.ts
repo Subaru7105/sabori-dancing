@@ -1,0 +1,67 @@
+/** ロジック・描画・音響の境界。変更はメイン担当だけが行う。 */
+import type { SlackingLevel } from './core/types';
+
+/** 描画側が毎フレーム読む、画面に必要な情報だけの要約 */
+export interface StageView {
+  boss: 'seated' | 'leaving' | 'out' | 'entering' | 'caught';
+  /** leaving / entering / caught の進み具合 0..1 */
+  progress: number;
+  slacking: boolean;
+  level: SlackingLevel;
+  /** 足音の近さ 0..1。予告中でなければ null */
+  closeness: number | null;
+  /** 足音が止まり、ドアノブに手がかかった状態 */
+  atDoor: boolean;
+  /** 働きすぎて倒れた */
+  collapsed: boolean;
+  paused: boolean;
+}
+
+/** 一瞬の出来事。状態から導けない演出のきっかけにだけ使う */
+export type StageCue =
+  | { type: 'sun' }
+  | { type: 'levelUp'; level: SlackingLevel }
+  | { type: 'footstep'; stage: number };
+
+export interface StageSource {
+  view(): StageView;
+  onCue(fn: (cue: StageCue) => void): () => void;
+}
+
+/** 描画の入り口。戻り値を呼ぶと破棄する */
+export type CreateStage = (parent: HTMLElement, source: StageSource) => () => void;
+
+export interface Volumes {
+  /** 0..1 */
+  sfx: number;
+  bgm: number;
+}
+
+/** 音響の入り口。unlock() より前に呼ばれたメソッドは何もせず、例外も投げない */
+export interface AudioPort {
+  /** 自動再生制限を解くため、ユーザー操作の中から呼ぶ */
+  unlock(): void;
+  setVolumes(v: Volumes): void;
+  /** 一時停止。再生中の音も含めて止まり、resume() で続きから鳴る */
+  suspend(): void;
+  resume(): void;
+  /** 再生中なら、レベルに応じた編曲の切り替えだけを行う */
+  startMusic(level: SlackingLevel): void;
+  /** 余韻を残さず即座に止める */
+  stopMusic(): void;
+  /** 足音の間だけBGMを下げる */
+  setDucked(on: boolean): void;
+  footstep(loudness: number): void;
+  doorOpen(): void;
+  doorClose(): void;
+  slackStart(): void;
+  /** スンッ */
+  sun(): void;
+  levelUp(): void;
+  mirrorBall(): void;
+  /** 仕事中の打鍵音ひとつ */
+  key(): void;
+  copier(): void;
+  caught(): void;
+  overwork(): void;
+}

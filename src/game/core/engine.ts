@@ -1,0 +1,107 @@
+import type { Balance } from '../../config/balance';
+import { createBoss, isSlackable, nextPhase } from '../systems/boss';
+import { planFootsteps, type Footstep } from '../systems/footsteps';
+import { createGauge, drainGauge, recoverGauge } from '../systems/gauge';
+import { addSlackScore, createScore } from '../systems/score';
+import type { BossPhase, GameEvent, GameOverReason, GameState } from './types';
+
+/** 1回の計算で進める最大秒数。フレームレートが低くても結果が変わらないよう細かく刻む */
+const MAX_STEP = 1 / 60;
+
+/** 描画・音声・入力デバイスを一切知らない、ゲームルールだけの状態機械 */
+export class GameEngine {
+  /** 進行中に直接書き換わる。過去の値が必要なら、読む側で控えておく */
+  readonly state: GameState;
+  private footsteps: Footstep[] = [];
+
+  constructor(
+    private readonly cfg: Balance,
+    private readonly emit: (e: GameEvent) => void = () => {},
+    private readonly rng: () => number = Math.random,
+  ) {
+    this.state = {
+      boss: createBoss(cfg),
+      player: 'WORKING',
+      score: createScore(),
+      gauge: createGauge(cfg.gauge),
+      over: null,
+    };
+  }
+
+  get canSlack(): boolean {
+    return isSlackable(this.state.boss);
+  }
+
+  /** 押した瞬間だけ判定する。上司の在席中に押しても、離席後に自動でサボり始めることはない */
+  press(): void {
+    if (!this.canSlack || this.state.player === 'SLACKING') return;
+    this.state.player = 'SLACKING';
+    this.emit({ type: 'slackStart' });
+  }
+
+  release(): void {
+    if (this.state.over || this.state.player === 'WORKING') return;
+    this.state.player = 'WORKING';
+    this.state.gauge.slackTime = 0;
+    this.emit({ type: 'slackStop' });
+  }
+
+  update(seconds: number): void {
+    let left = seconds;
+    while (left > 1e-9 && !this.state.over) {
+      const dt = Math.min(left, MAX_STEP);
+      this.step(dt);
+      left -= dt;
+    }
+  }
+
+  private step(dt: number): void {
+    const { boss, gauge } = this.state;
+    boss.elapsed += dt;
+    if (boss.phase !== 'READY') {
+      this.tickPlayer(dt);
+      if (gauge.value <= 0) return this.finish('overwork');
+    }
+    if (boss.phase === 'RETURN_WARNING') this.emitDueFootsteps();
+    if (boss.phase === 'BOSS_AWAY' && !boss.isOut && boss.elapsed >= this.cfg.time.leaving) {
+      boss.isOut = true;
+      this.emit({ type: 'bossLeft' });
+    }
+    if (boss.elapsed >= boss.duration) this.advance();
+  }
+
+  private tickPlayer(dt: number): void {
+    const { player, gauge, score } = this.state;
+    if (player === 'WORKING') return drainGauge(gauge, this.cfg.gauge, dt);
+    recoverGauge(gauge, this.cfg.gauge, dt);
+    for (const level of addSlackScore(score, this.cfg, dt)) this.emit({ type: 'levelUp', level });
+  }
+
+  private emitDueFootsteps(): void {
+    while (this.footsteps.length > 0 && this.footsteps[0].at <= this.state.boss.elapsed) {
+      const { stage, loudness } = this.footsteps.shift()!;
+      this.emit({ type: 'footstep', stage, loudness });
+    }
+  }
+
+  private advance(): void {
+    const current = this.state.boss.phase;
+    if (current === 'GAME_OVER') return;
+    const { phase, duration } = nextPhase(current, this.cfg, this.rng);
+    if (phase === 'RETURN_WARNING') this.footsteps = planFootsteps(duration, this.cfg.footsteps);
+    this.enter(phase, duration);
+    // 見つかる判定は、ドアが開いたこの一度だけ
+    if (phase === 'BOSS_ENTERING' && this.state.player === 'SLACKING') this.finish('caught');
+  }
+
+  private enter(phase: BossPhase, duration: number): void {
+    Object.assign(this.state.boss, { phase, duration, elapsed: 0, isOut: false });
+    this.emit({ type: 'phase', phase });
+  }
+
+  private finish(reason: GameOverReason): void {
+    this.state.over = reason;
+    this.enter('GAME_OVER', 0);
+    this.emit({ type: 'gameOver', reason });
+  }
+}
