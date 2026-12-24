@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ReactNode } from 'react';
 import type { Session } from '../app/session';
-import { themeOf, type ThemeId } from '../config/themes';
+import { songTitle, themeOf, type ThemeId } from '../config/themes';
 import type { StageCue } from '../game/contracts';
 import { DOOR_ANCHOR, STAGE_HEIGHT, STAGE_WIDTH } from '../game/render/layout';
+import { useText } from './text';
 
 type Pop = { id: number } & StageCue;
 
@@ -50,7 +51,8 @@ interface Props {
 }
 
 export function Stage({ session, silent, playing, theme, children }: Props) {
-  const { place } = themeOf(theme);
+  const t = useText();
+  const words = themeOf(theme, t.lang);
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -84,14 +86,14 @@ export function Stage({ session, silent, playing, theme, children }: Props) {
   return (
     <div className="stage-area" ref={area}>
       <div className="stage" style={size}>
-        <div className="stage-canvas" data-theme={theme} ref={canvas} role="img" aria-label={`${place}全体を斜め上から見た図`} />
+        <div className="stage-canvas" data-theme={theme} ref={canvas} role="img" aria-label={t.stageView(words)} />
         {failed && (
           <p className="stage-failed" role="alert" data-ui>
-            {place}を読み込めませんでした。
-            <button type="button" onClick={() => window.location.reload()}>読み込み直す</button>
+            {t.stageFailed(words)}
+            <button type="button" onClick={() => window.location.reload()}>{t.reload}</button>
           </p>
         )}
-        {playing && <Pops session={session} silent={silent} />}
+        {playing && <Pops session={session} silent={silent} theme={theme} />}
       </div>
       {children}
     </div>
@@ -99,7 +101,8 @@ export function Stage({ session, silent, playing, theme, children }: Props) {
 }
 
 /** 一瞬の出来事の文字。プレイのたびに作り直し、前回の分を残さない */
-function Pops({ session, silent }: { session: Session; silent: boolean }) {
+function Pops({ session, silent, theme }: Pick<Props, 'session' | 'silent' | 'theme'>) {
+  const t = useText();
   const [pops, setPops] = useState<Pop[]>([]);
   useEffect(() => {
     let id = 0;
@@ -113,16 +116,16 @@ function Pops({ session, silent }: { session: Session; silent: boolean }) {
   return pops.map((p) =>
     p.type === 'dodge' ? (
       <span key={`dodge${p.id}`} className="pop-dodge" data-rank={p.rank} role="status">
-        {p.rank === 'god' ? '神回避！！' : '危なかった……！！'}
-        <b>{p.streak > 1 && `${p.streak}連続 `}+{p.points.toLocaleString()}</b>
-        {p.heal > 0 && <small>体力 +{p.heal}</small>}
+        {p.rank === 'god' ? t.dodgeGod : t.dodgeClose}
+        <b>{p.streak > 1 && t.streak(p.streak)}+{p.points.toLocaleString()}</b>
+        {p.heal > 0 && <small>{t.stamina} +{p.heal}</small>}
       </span>
     ) : p.type === 'track' ? (
-      <span key={`track${p.id}`} className="pop-dodge" role="status">♪ {p.title}</span>
+      <span key={`track${p.id}`} className="pop-dodge" role="status">♪ {songTitle(p.track, theme, t.lang)}</span>
     ) : p.type === 'sun' ? (
-      <span key={`sun${p.id}`} className="pop-sun">スンッ</span>
+      <span key={`sun${p.id}`} className="pop-sun">{t.sun}</span>
     ) : silent && p.type === 'footstep' ? (
-      <span key={`step${p.id}`} className="pop-step" data-stage={p.stage} style={at(DOOR_ANCHOR)}>コツ</span>
+      <span key={`step${p.id}`} className="pop-step" data-stage={p.stage} style={at(DOOR_ANCHOR)}>{t.step}</span>
     ) : null,
   );
 }

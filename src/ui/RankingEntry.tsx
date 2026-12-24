@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Ranking, SubmitResult } from '../app/ranking';
 import { NameForm } from './NameForm';
+import { useText } from './text';
 
 type State = { step: 'input' } | { step: 'sending' } | { step: 'done'; result: SubmitResult } | { step: 'failed'; name: string };
 
 /** 結果画面での登録。初回だけ名前を聞き、次からは自動で送る */
 export function RankingEntry({ ranking, score }: { ranking: Ranking; score: number }) {
+  const t = useText();
   const [state, setState] = useState<State>({ step: ranking.name ? 'sending' : 'input' });
   const sent = useRef(false);
 
@@ -26,21 +28,21 @@ export function RankingEntry({ ranking, score }: { ranking: Ranking; score: numb
     );
   }, [ranking, score]);
 
-  if (state.step === 'input') return <NameForm initial="" action="ランキングに登録" busy={false} onSubmit={send} />;
+  if (state.step === 'input') return <NameForm initial="" action={t.register} busy={false} onSubmit={send} />;
   if (state.step === 'failed') {
     return (
       <p className="entry" role="status">
-        ランキングに登録できませんでした。
-        <button type="button" className="link" onClick={() => send(state.name)}>もう一度送る</button>
+        {t.registerFailed}
+        <button type="button" className="link" onClick={() => send(state.name)}>{t.sendAgain}</button>
       </p>
     );
   }
   return (
     <p className="entry" role="status">
-      {state.step === 'sending' ? 'ランキングに登録中……' : (
+      {state.step === 'sending' ? t.registering : (
         <>
-          現在 <strong>{state.result.rank.toLocaleString()}位</strong>
-          {state.result.best > score && `（自己ベスト ${state.result.best.toLocaleString()}点）`}
+          {t.now} <strong>{t.place(state.result.rank.toLocaleString())}</strong>
+          {state.result.best > score && t.yourBest(state.result.best.toLocaleString())}
         </>
       )}
     </p>

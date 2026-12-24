@@ -27,7 +27,7 @@ export type StageCue =
   | { type: 'sun' }
   | { type: 'levelUp'; level: number }
   | { type: 'dodge'; rank: DodgeRank; points: number; heal: number; streak: number }
-  | { type: 'track'; title: string }
+  | { type: 'track'; track: TrackId }
   | { type: 'footstep'; stage: number };
 
 export interface StageSource {

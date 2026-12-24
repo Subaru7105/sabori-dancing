@@ -9,7 +9,7 @@ export default defineConfig({
   workers: 3,
   timeout: 30_000,
   reporter: 'list',
-  use: { baseURL: `http://localhost:${PORT}`, channel: 'chrome', actionTimeout: 8_000, trace: 'retain-on-failure' },
+  use: { locale: 'ja-JP', baseURL: `http://localhost:${PORT}`, channel: 'chrome', actionTimeout: 8_000, trace: 'retain-on-failure' },
   projects: [
     { name: 'pc', use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1280, height: 720 } } },
     { name: 'phone', use: { ...devices['Pixel 7'], channel: 'chrome' } },

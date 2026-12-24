@@ -1,6 +1,7 @@
 import { BALANCE, CREW_CHAOS, CREW_DISCO, CREW_MAX } from '../config/balance';
+import { isLang, type Lang } from '../config/lang';
 import { titleOf } from '../config/titles';
-import { songTitle, themeOf, THEMES, type ThemeId } from '../config/themes';
+import { isTheme, THEME_IDS, type ThemeId } from '../config/themes';
 import { isTrack, TRACKS, trackOf, type TrackId } from '../config/tracks';
 import type { AudioPort, StageCue, StageSource, StageView, Volumes } from '../game/contracts';
 import { GameEngine } from '../game/core/engine';
@@ -26,6 +27,7 @@ export interface UiState {
   returns: number;
   over: GameOverReason | null;
   volumes: Volumes;
+  lang: Lang;
   /** 舞台。見た目と言葉だけが変わる */
   theme: ThemeId;
   /** ゲーム中の曲 */
@@ -44,6 +46,13 @@ export const RESULT_DELAY = 2;
 const MAX_FRAME = 0.25;
 const DEFAULT_VOLUMES: Volumes = { sfx: 1, bgm: 1 };
 const LAST_STEP = BALANCE.footsteps[BALANCE.footsteps.length - 1].until;
+
+/** 選んだ言語。まだ選んでいなければ端末の設定に合わせ、日本語以外はすべて英語にする */
+function initialLang(): Lang {
+  const saved = load<unknown>('lang', null);
+  if (isLang(saved)) return saved;
+  return navigator.language.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+}
 
 /** ゲームルール・音・画面をつなぐ進行役 */
 export class Session implements StageSource {
@@ -68,10 +77,11 @@ export class Session implements StageSource {
   ) {
     const volumes = load('volumes', DEFAULT_VOLUMES);
     const titleTrack = load<string>('titleTrack', 'disco');
+    const theme = load<string>('theme', 'office');
     this.ui = {
       screen: 'title', paused: false, phase: 'READY', canSlack: false, slacking: false, score: 0,
       best: load('best', 0), newBest: false, gauge: BALANCE.gauge.max, level: 1, returns: 0, over: null, volumes,
-      theme: themeOf(load<ThemeId>('theme', 'office')).id,
+      lang: initialLang(), theme: isTheme(theme) ? theme : 'office',
       track: 'disco', titleTrack: isTrack(titleTrack) ? titleTrack : 'disco', canPickTrack: false, titleMusic: false,
     };
     audio.setVolumes(volumes);
@@ -175,10 +185,15 @@ export class Session implements StageSource {
     save('theme', theme);
   }
 
+  setLang(lang: Lang) {
+    this.patch({ lang });
+    save('lang', lang);
+  }
+
   /** 並び順で隣の舞台へ移る。端では何もしない */
   moveTheme(step: 1 | -1) {
-    const next = THEMES[THEMES.findIndex((t) => t.id === this.ui.theme) + step];
-    if (next) this.setTheme(next.id);
+    const next = THEME_IDS[THEME_IDS.indexOf(this.ui.theme) + step];
+    if (next) this.setTheme(next);
   }
 
   press() {
@@ -296,7 +311,7 @@ export class Session implements StageSource {
         for (const t of TRACKS) {
           if (t.unlockLevel !== e.level) continue;
           this.setTrack(t.id);
-          this.cue({ type: 'track', title: songTitle(themeOf(this.ui.theme), t.id) });
+          this.cue({ type: 'track', track: t.id });
         }
         this.audio.levelUp();
         this.cue(e);

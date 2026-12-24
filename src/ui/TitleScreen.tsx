@@ -3,33 +3,35 @@ import type { Session, UiState } from '../app/session';
 import { songTitle, themeOf } from '../config/themes';
 import { TRACKS, type TrackId } from '../config/tracks';
 import { Icon } from './Icon';
+import { useText } from './text';
 import { VolumeSettings } from './VolumeSettings';
 
 export function TitleScreen({ session, ui, onRanking }: { session: Session; ui: UiState; onRanking: () => void }) {
   const [settings, setSettings] = useState(false);
-  const theme = themeOf(ui.theme);
+  const t = useText();
+  const theme = themeOf(ui.theme, t.lang);
   return (
     <div className="title-menu">
-      <p>足音が聞こえたら、すぐに{theme.work}に戻れ！</p>
+      <p>{t.rule(theme)}</p>
       <button type="button" className="title-song" aria-pressed={ui.titleMusic} onClick={() => session.toggleTitle()}>
-        ♪ {ui.titleMusic ? <>{songTitle(theme, ui.titleTrack)}<span>（タップでミュート）</span></> : 'タップでBGM'}
+        ♪ {ui.titleMusic ? <>{songTitle(ui.titleTrack, ui.theme, t.lang)}<span>{t.tapToMute}</span></> : t.tapForMusic}
       </button>
       <div className="title-buttons">
-        {session.ranking && <button type="button" aria-label="ランキング" title="ランキング" onClick={onRanking}><Icon name="trophy" /></button>}
+        {session.ranking && <button type="button" aria-label={t.ranking} title={t.ranking} onClick={onRanking}><Icon name="trophy" /></button>}
         <button type="button" className="primary" onClick={() => session.start()}>{theme.start}</button>
-        <button type="button" aria-label="サウンド設定" title="サウンド設定" aria-expanded={settings} onClick={() => setSettings(!settings)}><Icon name="sound" /></button>
+        <button type="button" aria-label={t.sound} title={t.sound} aria-expanded={settings} onClick={() => setSettings(!settings)}><Icon name="sound" /></button>
       </div>
       {settings ? (
         <div className="title-settings" data-ui>
           <VolumeSettings session={session} ui={ui} />
           <label className="song-pick">
-            <span>タイトルの曲</span>
+            <span>{t.titleSong}</span>
             <select value={ui.titleTrack} onChange={(e) => session.setTitleTrack(e.target.value as TrackId)}>
-              {TRACKS.map((t) => <option key={t.id} value={t.id}>{songTitle(theme, t.id)}</option>)}
+              {TRACKS.map(({ id }) => <option key={id} value={id}>{songTitle(id, ui.theme, t.lang)}</option>)}
             </select>
           </label>
         </div>
-      ) : ui.best > 0 && <p className="best">自己ベスト {ui.best.toLocaleString()}</p>}
+      ) : ui.best > 0 && <p className="best">{t.best} {ui.best.toLocaleString()}</p>}
     </div>
   );
 }

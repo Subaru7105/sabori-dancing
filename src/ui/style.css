@@ -90,6 +90,8 @@ button.primary:hover { background: #dc4a3b; }
 .themes button { pointer-events: auto; padding: 8px 14px; color: var(--paper); background: var(--night-2); box-shadow: none; }
 .themes button:hover { background: #54435f; }
 .themes .next { margin-left: auto; }
+.lang { position: absolute; top: 0; right: 0; padding: 8px 14px; color: var(--paper); background: var(--night-2); box-shadow: none; }
+.lang:hover { background: #54435f; }
 .stage-failed { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; }
 .pop-sun, .pop-step, .pop-dodge { position: absolute; pointer-events: none; white-space: nowrap; font-weight: 700; text-shadow: 3px 0 var(--ink), -3px 0 var(--ink), 0 3px var(--ink), 0 -3px var(--ink), 2px 2px var(--ink), -2px 2px var(--ink), 2px -2px var(--ink), -2px -2px var(--ink); }
 .pop-sun {
@@ -171,8 +173,8 @@ button.primary:hover { background: #dc4a3b; }
 .next { font-size: 14px; text-align: center; }
 @keyframes stamp { from { transform: scale(2.4); opacity: 0; } }
 .result dl { width: 100%; }
-.result dl div { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 2px dotted #bfa98a; }
-.result dd { font-size: 22px; }
+.result dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 2px dotted #bfa98a; }
+.result dd { font-size: 22px; text-align: right; }
 .result .final dd { font-size: 48px; line-height: 1.1; color: var(--red); }
 .result .buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
 .result .buttons .primary { grid-column: 1 / -1; }
@@ -224,11 +226,14 @@ button.link { min-height: 44px; padding: 0 6px; background: none; box-shadow: no
   .pause { grid-row: 1; grid-column: 3; }
   .sabori { min-height: 120px; }
   .title-head h1 { font-size: 32px; }
+  .title-buttons .primary { font-size: 20px; }
+  /* 上が切れない大きさに抑える */
+  .pop-dodge[data-rank='god'] { font-size: 44px; }
   /* 設定を開いたら説明を畳み、タイトルに重ならない高さに収める */
   .title-menu:has(.title-settings) > p { display: none; }
   .song-pick { font-size: 14px; }
   .card { gap: 10px; padding: 14px 20px; }
-  .result { padding-top: 20px; width: min(100%, 460px); }
+  .result { padding-top: 38px; width: min(100%, 460px); }
   .result .buttons { grid-template-columns: repeat(3, 1fr); }
   .result .buttons .primary, .result .buttons button:nth-child(2):last-child { grid-column: auto; }
   .result .final dd { font-size: 34px; }

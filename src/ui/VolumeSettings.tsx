@@ -1,6 +1,8 @@
 import type { Session, UiState } from '../app/session';
+import { useText } from './text';
 
 export function VolumeSettings({ session, ui }: { session: Session; ui: UiState }) {
+  const t = useText();
   const row = (kind: 'sfx' | 'bgm', name: string) => (
     <label className="volume">
       <span>{name}</span>
@@ -13,9 +15,9 @@ export function VolumeSettings({ session, ui }: { session: Session; ui: UiState 
   );
   return (
     <div className="volumes">
-      {row('sfx', '効果音')}
-      {row('bgm', 'BGM')}
-      {ui.volumes.sfx === 0 && <p className="note">足音はドアの上に文字で表示します</p>}
+      {row('sfx', t.sfx)}
+      {row('bgm', t.bgm)}
+      {ui.volumes.sfx === 0 && <p className="note">{t.silentNote}</p>}
     </div>
   );
 }

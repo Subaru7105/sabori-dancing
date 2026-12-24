@@ -415,3 +415,48 @@ test('ゲーム本体の読み込みに一度失敗しても自動で復帰し�
   expect(seen.every((e) => e.includes('ERR_FAILED'))).toBe(true);
   seen.length = 0;
 });
+
+test('英語に切り替えると、どの画面にも日本語が残らず、次に開いても英語のまま', async ({ page }) => {
+  /** 画面と読み上げに出る言葉のうち、日本語のもの。切り替えボタンとプレイヤー名は除く */
+  const leftovers = () => page.evaluate(() => {
+    const found: string[] = [];
+    for (const el of document.querySelectorAll('.app, .app *')) {
+      if (el.closest('.lang, td.name')) continue;
+      const own = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent);
+      for (const s of [...own, el.getAttribute('aria-label'), el.getAttribute('title')]) {
+        if (s && /[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]/.test(s)) found.push(s);
+      }
+    }
+    return found;
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'English' }).click();
+  for (const start of ['Clock in', 'To class']) {
+    if (start === 'To class') await page.getByRole('button', { name: 'Classroom' }).click();
+    await page.getByRole('button', { name: 'Sound settings' }).click();
+    expect(await leftovers()).toEqual([]);
+    await page.getByRole('button', { name: 'Sound settings' }).click();
+    await page.getByRole('button', { name: start }).click();
+    await expect(page.getByTestId('sabori')).toContainText('Ready…');
+    expect(await leftovers()).toEqual([]);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    expect(await leftovers()).toEqual([]);
+    await page.getByRole('button', { name: 'Back to' }).click();
+    await toAway(page);
+    await expect(page.getByTestId('sabori')).toContainText('Slack off');
+    expect(await leftovers()).toEqual([]);
+    await finish(page);
+    await expect(page.getByRole('dialog', { name: 'Result' })).toBeVisible();
+    expect(await leftovers()).toEqual([]);
+    await page.getByRole('button', { name: 'Ranking', exact: true }).click();
+    await expect(page.getByRole('row')).toHaveCount(4);
+    expect(await leftovers()).toEqual([]);
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Title', exact: true }).click();
+  }
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'To class' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+  await page.getByRole('button', { name: '日本語' }).click();
+  await expect(page.getByRole('button', { name: '登校する' })).toBeVisible();
+});

@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { cleanName, NAME_MAX } from '../app/ranking';
+import { useText } from './text';
 
 interface Props {
   initial: string;
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function NameForm({ initial, action, busy, onSubmit }: Props) {
+  const t = useText();
   const [value, setValue] = useState(initial);
   // 結果画面とランキングで同時に表示されることがある
   const id = useId();
@@ -19,9 +21,9 @@ export function NameForm({ initial, action, busy, onSubmit }: Props) {
   };
   return (
     <form className="name-form" onSubmit={submit}>
-      <label htmlFor={id}>ニックネーム（{NAME_MAX}文字まで、全員に公開）</label>
+      <label htmlFor={id}>{t.nickname(NAME_MAX)}</label>
       <input id={id} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="nickname" enterKeyHint="done" />
-      <button type="submit" disabled={!name || busy}>{busy ? '送信中……' : action}</button>
+      <button type="submit" disabled={!name || busy}>{busy ? t.sending : action}</button>
     </form>
   );
 }

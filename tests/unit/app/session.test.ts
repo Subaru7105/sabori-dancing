@@ -59,7 +59,8 @@ describe('Session', () => {
     until(() => s.getUi().phase === 'BOSS_ENTERING');
     const steps = log.filter((l) => l.startsWith('footstep')).map((l) => Number(l.split(':')[1]));
     expect(steps[0]).toBeLessThan(steps.at(-1)!);
-    expect(log.filter((l) => l === 'key')).toHaveLength(0);
+    // ドアが開いた瞬間からは、また打鍵音が鳴ってよい
+    expect(log.slice(0, log.indexOf('doorOpen'))).not.toContain('key');
     expect(log.indexOf('setDucked:false')).toBeLessThan(log.indexOf('doorOpen'));
   });
 
@@ -251,5 +252,18 @@ describe('Session', () => {
     s.setVolumes({ sfx: 0, bgm: 0.5 });
     s.start();
     expect(s.getUi().volumes).toEqual({ sfx: 0, bgm: 0.5 });
+  });
+
+  it('最初は端末の言語に合わせ、日本語以外は英語にする。選んだ言語は次回も覚えている', () => {
+    const open = (language: string) => {
+      vi.stubGlobal('navigator', { language });
+      return setup().s;
+    };
+    expect(['ja', 'ja-JP', 'en-GB', 'fr'].map((l) => open(l).getUi().lang)).toEqual(['ja', 'ja', 'en', 'en']);
+    open('ja-JP').setLang('en');
+    expect(open('ja-JP').getUi().lang).toBe('en');
+    store.set('sabori-office:lang', '"xx"');
+    expect(open('ja-JP').getUi().lang).toBe('ja');
+    vi.unstubAllGlobals();
   });
 });
