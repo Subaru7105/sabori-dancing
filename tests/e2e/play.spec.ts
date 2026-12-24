@@ -239,6 +239,16 @@ test('BGMが出たあとは、仕事中にボタンを押すと曲が変わる',
   expect(await slacking(page)).toBe(false);
 });
 
+test('タイトル画面をタップするとBGMが流れ、出勤すると止まる', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('タップでBGM')).toBeVisible();
+  await page.locator('.stage').click();
+  await expect(page.getByText('♪ 残業ディスコ')).toBeVisible();
+  await page.getByRole('button', { name: '出勤する' }).click();
+  await expect(page.getByTestId('sabori')).toBeVisible();
+  expect(await page.evaluate(() => window.__session!.getUi().titleMusic)).toBe(false);
+});
+
 test('称号に届くと、過労でも前向きな結果になる', async ({ page }) => {
   await page.evaluate(() => {
     const s = window.__session!;

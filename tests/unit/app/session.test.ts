@@ -89,6 +89,41 @@ describe('Session', () => {
     expect(s.getUi().track).toBe('disco');
   });
 
+  it('Lv.15で、もう一段激しい曲に変わる', () => {
+    const { s, until } = setup();
+    s.start();
+    until(() => s.getUi().canSlack);
+    Object.assign(s.engine!.state.score, { points: 5045, level: 14 });
+    s.press();
+    until(() => s.getUi().level === 15);
+    expect(s.getUi().track).toBe('metal');
+  });
+
+  it('タイトルでは操作するとBGMが流れ、出勤すると止まる', () => {
+    const { s, log } = setup();
+    expect(s.getUi().titleMusic).toBe(false);
+    s.playTitle();
+    expect(log.slice(-2)).toEqual(['unlock', 'startMusic:6']);
+    expect(s.getUi().titleMusic).toBe(true);
+    expect(s.view().slacking).toBe(true);
+    s.start();
+    expect(s.getUi().titleMusic).toBe(false);
+    expect(log.lastIndexOf('stopMusic')).toBeGreaterThan(log.lastIndexOf('startMusic:6'));
+    log.length = 0;
+    s.playTitle();
+    expect(log).toEqual([]);
+  });
+
+  it('足音の最中にタイトルへ戻っても、BGMは下がったままにならない', () => {
+    const { s, log, until } = setup();
+    s.start();
+    until(() => s.getUi().phase === 'RETURN_WARNING');
+    s.pause();
+    s.toTitle();
+    expect(log.lastIndexOf('setDucked:false')).toBeGreaterThan(log.lastIndexOf('setDucked:true'));
+    expect(log.at(-1)).toBe('startMusic:6');
+  });
+
   it('選曲できるのは、BGMが出たあとの上司の在席中だけ。未解放の曲は回ってこない', () => {
     const { s, until } = setup();
     s.start();
@@ -97,8 +132,8 @@ describe('Session', () => {
     expect(s.getUi().track).toBe('disco');
     Object.assign(s.engine!.state.score, { points: 300, level: 5 });
     s.tick(0.01);
-    const seen = [1, 2, 3].map(() => (s.nextTrack(), s.getUi().track));
-    expect(seen).toEqual(['ondo', 'disco', 'ondo']);
+    const seen = [1, 2, 3, 4].map(() => (s.nextTrack(), s.getUi().track));
+    expect(seen).toEqual(['ondo', 'samba', 'disco', 'ondo']);
     until(() => s.getUi().canSlack);
     s.nextTrack();
     expect(s.getUi().track).toBe('ondo');

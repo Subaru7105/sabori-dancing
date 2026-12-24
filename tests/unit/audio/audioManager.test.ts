@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TRACKS } from '../../../src/config/tracks';
+import { SCORES } from '../../../src/game/audio/scores';
 import { AudioManager } from '../../../src/game/audio/audioManager';
 import { FakeAudioContext, levelAt } from './fakeAudioContext';
 
@@ -302,10 +303,17 @@ describe('選曲', () => {
     expect(ctx.live()).toHaveLength(0);
   });
 
+  it.each(Object.entries(SCORES))('%s の譜面は、どの小節も16マスある', (_id, score) => {
+    expect(score.bass).toHaveLength(16);
+    for (const bar of score.lead) expect(bar).toHaveLength(16);
+    expect(score.lead.length % score.chords.length).toBe(0);
+    expect(score.lead.length % score.roots.length).toBe(0);
+  });
+
   it('再生中に変えても、前の曲の音が重ならない', () => {
     audio.startMusic(6);
     play(1);
-    for (let i = 0; i < 9; i++) audio.setTrack(TRACKS[i % 3].id);
+    for (let i = 0; i < 11; i++) audio.setTrack(TRACKS[i % TRACKS.length].id);
     play(0.05);
     const switched = ctx.live().length;
     audio.stopMusic();

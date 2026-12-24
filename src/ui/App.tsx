@@ -19,7 +19,7 @@ export function App({ session }: { session: Session }) {
   const hold = useHoldInput(session, playing);
 
   return (
-    <main className="app" data-screen={ui.screen} {...hold}>
+    <main className="app" data-screen={ui.screen} {...hold} onClick={() => session.playTitle()}>
       <header className="top">
         {ui.screen === 'title' ? <TitleHead /> : <Hud ui={ui} onPause={() => session.pause()} />}
       </header>

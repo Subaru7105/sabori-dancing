@@ -1,4 +1,4 @@
-import { BALANCE, LEVEL_CHAOS, LEVEL_DISCO } from '../config/balance';
+import { BALANCE, LEVEL_CHAOS, LEVEL_CLUB, LEVEL_DISCO } from '../config/balance';
 import { titleOf } from '../config/titles';
 import { TRACKS, trackOf, type TrackId } from '../config/tracks';
 import type { AudioPort, StageCue, StageSource, StageView, Volumes } from '../game/contracts';
@@ -26,6 +26,8 @@ export interface UiState {
   track: TrackId;
   /** 仕事中の選曲ができるか */
   canPickTrack: boolean;
+  /** タイトル画面でBGMが流れているか */
+  titleMusic: boolean;
 }
 
 /** ゲームオーバーの寸劇を見せてから結果を出すまでの秒数 */
@@ -57,7 +59,7 @@ export class Session implements StageSource {
     this.ui = {
       screen: 'title', paused: false, phase: 'READY', canSlack: false, slacking: false, score: 0,
       best: load('best', 0), newBest: false, gauge: BALANCE.gauge.max, level: 1, over: null, volumes,
-      track: 'disco', canPickTrack: false,
+      track: 'disco', canPickTrack: false, titleMusic: false,
     };
     audio.setVolumes(volumes);
   }
@@ -85,7 +87,10 @@ export class Session implements StageSource {
     raf = requestAnimationFrame(loop);
     const onBlur = () => this.release();
     const onVisibility = () => {
-      if (document.hidden) this.pause();
+      if (this.ui.screen !== 'title') {
+        if (document.hidden) this.pause();
+      } else if (document.hidden) this.audio.suspend();
+      else this.audio.resume();
     };
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVisibility);
@@ -108,16 +113,26 @@ export class Session implements StageSource {
     this.overTime = 0;
     this.lastView = null;
     if (trackOf(this.ui.track).unlockLevel > 1) this.setTrack('disco');
-    this.patch({ screen: 'playing', paused: false, newBest: false });
+    this.patch({ screen: 'playing', paused: false, newBest: false, titleMusic: false });
     this.sync();
   }
 
   toTitle() {
     this.audio.resume();
     this.audio.stopMusic();
+    this.audio.setDucked(false);
     this.engine = null;
     this.titleTime = 0;
     this.patch({ screen: 'title', paused: false });
+    this.playTitle();
+  }
+
+  /** タイトル画面のBGM。ブラウザの自動再生制限があるため、タップなどの操作の中から呼ぶ */
+  playTitle() {
+    if (this.ui.screen !== 'title') return;
+    this.audio.unlock();
+    this.audio.startMusic(LEVEL_CLUB);
+    this.patch({ titleMusic: true });
   }
 
   press() {
@@ -182,10 +197,10 @@ export class Session implements StageSource {
 
   view(): StageView {
     if (!this.engine) {
-      // タイトル画面の見本: 仕事 → パーティー → スンッ を繰り返す
+      // タイトル画面の見本: 仕事 → パーティー → スンッ を繰り返す。BGMが流れたら踊り続ける
       return {
-        boss: 'out', progress: 0, slacking: this.titleTime % 7 > 3, level: 6,
-        closeness: null, atDoor: false, collapsed: false, paused: false, bpm: TRACKS[0].bpm,
+        boss: 'out', progress: 0, slacking: this.ui.titleMusic || this.titleTime % 7 > 3, level: LEVEL_CLUB,
+        closeness: null, atDoor: false, collapsed: false, paused: false, bpm: trackOf(this.ui.track).bpm,
       };
     }
     const { player, score, over } = this.engine.state;
