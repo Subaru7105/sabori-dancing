@@ -124,6 +124,21 @@ describe('Session', () => {
     expect(log.at(-1)).toBe('startMusic:6');
   });
 
+  it('舞台はタイトルでだけ変えられ、端では止まり、次回も覚えている', () => {
+    const { s } = setup();
+    s.moveTheme(-1);
+    expect(s.getUi().theme).toBe('office');
+    s.moveTheme(1);
+    s.moveTheme(1);
+    expect(s.getUi().theme).toBe('classroom');
+    s.start();
+    s.moveTheme(-1);
+    expect(s.getUi().theme).toBe('classroom');
+    expect(setup().s.getUi().theme).toBe('classroom');
+    store.set('sabori-office:theme', '"unknown"');
+    expect(setup().s.getUi().theme).toBe('office');
+  });
+
   it('選曲できるのは、BGMが出たあとの上司の在席中だけ。未解放の曲は回ってこない', () => {
     const { s, until } = setup();
     s.start();

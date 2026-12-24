@@ -82,6 +82,35 @@ export const BOSS: Look = {
   wide: 4, tall: 3, extras: ['slick', 'suit', 'tie', 'moustache', 'brows'], accent: 0xd62f38,
 };
 
+const NAVY = 0x3a4a78;
+const SLACKS = 0x5f6782;
+const TIGHTS = 0x3a3548;
+/** 教室の顔ぶれ。席と踊りは CAST の同じ番号と共通 */
+export const STUDENTS: readonly Look[] = [
+  // 0 主人公: 真っ赤なジャージ
+  { skin: 0xf9cfa4, hair: 0x4a2f38, front: '776556456545789', rear: 'aabbccccbba9875', shirt: 0xf0353c, pants: 0xc42a34, shoes: 0xfdf6ea, extras: ['cardigan', 'spiky'] },
+  // 1 アフロの人気者。シャツ姿
+  { skin: 0xa9683f, hair: 0x40272a, front: '665444444445899', rear: 'bbbbbbbbbbb9877', shirt: 0xfff4dc, pants: NAVY, shoes: 0xfff1d8, extras: ['afro', 'tie'], accent: 0xf4701f },
+  // 2 金髪ポニーテール。クリーム色のカーディガン
+  { skin: 0xffd9b5, hair: 0xf7b93e, front: '987654455556899', rear: 'aabbccccba98764', shirt: 0xf6dfa8, pants: TIGHTS, shoes: 0x5b3a2e, skirt: true, extras: ['pony', 'lips', 'bow'], accent: 0xef5a7a },
+  // 3 気弱なメガネ
+  { skin: 0xf6d1ae, hair: 0x9a5b34, front: '877776666667888', rear: 'aabbbbbbba98764', shirt: 0x86b2d8, sleeve: 0xfaf3e6, pants: SLACKS, shoes: 0x5b3a2e, wide: -1, extras: ['vest', 'glasses'] },
+  // 4 柔道部。ボタンを留めた学ラン
+  { skin: 0xf2b88c, hair: 0x33262e, front: '655444444445677', rear: '99aaaaaaaa98764', shirt: 0x34395a, pants: 0x34395a, shoes: 0x3d2a2e, wide: 3, extras: ['brows'] },
+  // 5 紫髪にヘッドホン
+  { skin: 0xffdfc6, hair: 0x9a5fd0, front: 'dcb975566457bcd', rear: 'ddddddddddca875', shirt: NAVY, pants: TIGHTS, shoes: 0xff7ab0, wide: -1, skirt: true, extras: ['headphones', 'long', 'bow'], accent: 0x44e0d0 },
+  // 6 お団子の学級委員
+  { skin: 0xd99a6c, hair: 0x2f2434, front: '765444456788999', rear: 'aabbbbbbba98764', shirt: NAVY, pants: TIGHTS, shoes: 0x2f2434, skirt: true, extras: ['bun', 'glasses', 'suit', 'lips'], accent: 0xffd35a },
+  // 7 いつも寝ている銀髪
+  { skin: 0xf4c9a2, hair: 0xcfd3dc, front: '988765443345788', rear: 'bbbbbbbbbb98764', shirt: NAVY, pants: SLACKS, shoes: 0x4a2c22, tall: 1, extras: ['suit', 'tie'], accent: 0xd9483b },
+];
+
+/** 教室の見張り役。茶色のスーツにメガネ */
+export const TEACHER: Look = {
+  skin: 0xe9b088, hair: 0x4a3a3c, front: '876433333334899', rear: 'aabbbbbbba98764', shirt: 0x8a6242, pants: 0x5f4634, shoes: 0x2f2024,
+  wide: 4, tall: 3, extras: ['slick', 'suit', 'tie', 'glasses', 'brows'], accent: 0x2f9e6b,
+};
+
 const layer = () => new Px(FRAME_W, FRAME_H, FOOT_X, FOOT_Y);
 
 function limb(px: Px, a: Vec, k: Vec, b: Vec, w: number, c: number, edge = dark(c, 0.55)): void {

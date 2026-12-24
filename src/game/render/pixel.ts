@@ -22,6 +22,11 @@ export const span = (v: number, a: number, b: number) => clamp01((v - a) / (b - 
 
 export class Px {
   readonly d: Int32Array;
+  /** 描かれた範囲（両端を含む）。何もない場所の走査を省くために使う */
+  private x0 = Infinity;
+  private y0 = Infinity;
+  private x1 = -1;
+  private y1 = -1;
   constructor(
     readonly w: number,
     readonly h: number,
@@ -35,7 +40,21 @@ export class Px {
   set(x: number, y: number, c: number): void {
     const i = Math.floor(x + this.ox);
     const j = Math.floor(y + this.oy);
-    if (i >= 0 && j >= 0 && i < this.w && j < this.h) this.d[j * this.w + i] = c;
+    if (i < 0 || j < 0 || i >= this.w || j >= this.h) return;
+    this.d[j * this.w + i] = c;
+    this.cover(i, j);
+  }
+
+  private cover(i: number, j: number): void {
+    if (i < this.x0) this.x0 = i;
+    if (i > this.x1) this.x1 = i;
+    if (j < this.y0) this.y0 = j;
+    if (j > this.y1) this.y1 = j;
+  }
+
+  private coverAll(): void {
+    this.cover(0, 0);
+    this.cover(this.w - 1, this.h - 1);
   }
 
   get(x: number, y: number): number {
@@ -86,8 +105,8 @@ export class Px {
   /** 別の絵を重ねる。edge を渡すと、既にある絵との境目だけに縁を引く */
   stamp(src: Px, dx = 0, dy = 0, edge = -1): void {
     const at = (i: number, j: number) => (i >= 0 && j >= 0 && i < src.w && j < src.h ? src.d[j * src.w + i]! : -1);
-    for (let j = -1; j <= src.h; j++) {
-      for (let i = -1; i <= src.w; i++) {
+    for (let j = src.y0 - 1; j <= src.y1 + 1; j++) {
+      for (let i = src.x0 - 1; i <= src.x1 + 1; i++) {
         const c = at(i, j);
         const x = i - src.ox + dx;
         const y = j - src.oy + dy;
@@ -102,12 +121,20 @@ export class Px {
   outline(c = INK): this {
     const s = this.d.slice();
     const { w, h } = this;
-    for (let j = 0; j < h; j++) {
-      for (let i = 0; i < w; i++) {
+    const x0 = Math.max(0, this.x0 - 1);
+    const y0 = Math.max(0, this.y0 - 1);
+    const x1 = Math.min(w - 1, this.x1 + 1);
+    const y1 = Math.min(h - 1, this.y1 + 1);
+    for (let j = y0; j <= y1; j++) {
+      for (let i = x0; i <= x1; i++) {
         const k = j * w + i;
         if (s[k]! >= 0) continue;
         if ((i > 0 && s[k - 1]! >= 0) || (i < w - 1 && s[k + 1]! >= 0) || (j > 0 && s[k - w]! >= 0) || (j < h - 1 && s[k + w]! >= 0)) this.d[k] = c;
       }
+    }
+    if (this.x1 >= 0) {
+      this.cover(x0, y0);
+      this.cover(x1, y1);
     }
     return this;
   }
@@ -115,6 +142,7 @@ export class Px {
   mirrored(): Px {
     const r = new Px(this.w, this.h, this.w - this.ox, this.oy);
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) r.d[j * this.w + this.w - 1 - i] = this.d[j * this.w + i]!;
+    r.coverAll();
     return r;
   }
 
@@ -128,6 +156,7 @@ export class Px {
         if (c >= 0 && i + s >= 0 && i + s < this.w) r.d[j * this.w + i + s] = c;
       }
     }
+    r.coverAll();
     return r;
   }
 

@@ -11,10 +11,9 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
+html, body { overflow: hidden; overscroll-behavior: none; }
 body {
   margin: 0;
-  overflow: hidden;
-  overscroll-behavior: none;
   background: var(--night);
   color: var(--paper);
   font: 16px/1.5 'DotGothic16', 'MS Gothic', monospace;
@@ -34,11 +33,14 @@ h1, h2, p, dl, dd { margin: 0; font-weight: 400; }
   -webkit-tap-highlight-color: transparent;
 }
 .app[data-screen='playing'] { touch-action: none; }
+/* タイトルでは縦の動きをブラウザに返し、下に引いて更新できるようにする。横はスワイプに使う */
+.app[data-screen='title'] { touch-action: pan-y; }
+html:has(.app[data-screen='title']), html:has(.app[data-screen='title']) body { overflow: visible; overscroll-behavior: auto; }
 
 /* 上部 */
 .title-head { text-align: center; }
 .title-head h1 { font-size: clamp(32px, 9vw, 56px); line-height: 1.1; color: var(--mustard); text-shadow: 0 4px 0 var(--red-dark); }
-.hud { display: flex; align-items: center; gap: 8px 24px; max-width: 860px; margin: 0 auto; }
+.hud { display: flex; align-items: center; gap: 8px 24px; max-width: 1100px; margin: 0 auto; }
 .label { color: #cdbfcf; font-size: 14px; }
 .hud-score { display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: baseline; }
 .score { font-size: 36px; line-height: 1; color: var(--mustard); min-width: 2ch; }
@@ -49,7 +51,13 @@ h1, h2, p, dl, dd { margin: 0; font-weight: 400; }
 .hud-gauge[data-low='true'] .bar-fill { background: var(--red); }
 .hud-gauge[data-low='true'] .label { color: #ff9c8c; }
 .hud-level { display: grid; min-width: 5em; animation: level-pop 0.35s steps(5); }
+/* 廊下の小窓。広い画面では、オフィスの右上の空いた角にはみ出させる */
+.hallway { position: relative; z-index: 1; flex: none; width: 240px; height: 128px; margin-bottom: -76px; align-self: start; outline: 3px solid var(--paper); background: #17111c; overflow: hidden; pointer-events: none; }
+.hallway canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.hallway span { position: absolute; left: 0; top: 0; padding: 0 5px; font-size: 12px; line-height: 1.4; background: var(--paper); color: var(--ink); }
 @keyframes level-pop { from { transform: scale(1.5); color: var(--mustard); } }
+/* 隣の廊下にかぶらない大きさに抑える */
+@keyframes level-pop-small { from { transform: scale(1.12); color: var(--mustard); } }
 
 button {
   font: inherit;
@@ -71,10 +79,17 @@ button.primary:hover { background: #dc4a3b; }
 .pause i { width: 5px; height: 18px; background: var(--paper); }
 
 /* オフィス */
-.stage-area { min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.stage-area { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 .stage { position: relative; }
 .stage-canvas { width: 100%; height: 100%; }
-.stage canvas { display: block; pointer-events: none; }
+.stage canvas { display: block; pointer-events: none; animation: slide-left 0.25s ease-out; }
+.stage-canvas[data-theme='classroom'] canvas { animation-name: slide-right; }
+@keyframes slide-left { from { transform: translateX(-30%); opacity: 0; } }
+@keyframes slide-right { from { transform: translateX(30%); opacity: 0; } }
+.themes { position: absolute; inset: auto 0 4px; display: flex; max-width: 860px; margin: 0 auto; pointer-events: none; }
+.themes button { pointer-events: auto; padding: 8px 14px; color: var(--paper); background: var(--night-2); box-shadow: none; }
+.themes button:hover { background: #54435f; }
+.themes .next { margin-left: auto; }
 .stage-failed { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; }
 .pop-sun, .pop-step, .pop-dodge { position: absolute; pointer-events: none; white-space: nowrap; font-weight: 700; text-shadow: 3px 0 var(--ink), -3px 0 var(--ink), 0 3px var(--ink), 0 -3px var(--ink), 2px 2px var(--ink), -2px 2px var(--ink), 2px -2px var(--ink), -2px -2px var(--ink); }
 .pop-sun {
@@ -187,10 +202,12 @@ button.link { min-height: 44px; padding: 0 6px; background: none; box-shadow: no
   .stage-area { grid-row: 1 / -1; grid-column: 1; }
   .top { grid-column: 2; grid-row: 1; }
   .bottom { grid-column: 2; grid-row: 2; align-self: end; }
-  .hud { display: grid; grid-template-columns: 1fr 48px; gap: 8px; }
-  .hud-gauge { grid-row: 2; grid-column: 1 / -1; }
-  .hud-level { grid-row: 3; grid-column: 1 / -1; }
-  .pause { grid-row: 1; grid-column: 2; }
+  .hud { display: grid; grid-template-columns: minmax(0, 1fr) 62px 48px; gap: 6px 10px; }
+  .hud-score { grid-column: 1 / 3; }
+  .hud-gauge { grid-row: 2; grid-column: 1; }
+  .hud-level { grid-row: 3; grid-column: 1; min-width: 0; font-size: 15px; white-space: nowrap; justify-self: start; transform-origin: left; animation-name: level-pop-small; }
+  .hallway { grid-row: 2 / 4; grid-column: 2 / 4; width: 120px; height: 64px; margin: 0; align-self: center; outline-width: 2px; }
+  .pause { grid-row: 1; grid-column: 3; }
   .sabori { min-height: 120px; }
   .title-head h1 { font-size: 32px; }
   .card { gap: 10px; padding: 14px 20px; }
@@ -202,15 +219,16 @@ button.link { min-height: 44px; padding: 0 6px; background: none; box-shadow: no
 }
 /* 縦向きのスマートフォン: 余っている高さを使い、桁が増えても互いに押し合わないよう縦に積む */
 @media (max-width: 600px) and (orientation: portrait) {
-  .hud { display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 10px 12px; }
-  .hud-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+  .hud { display: grid; grid-template-columns: minmax(0, 1fr) 90px 48px; gap: 10px 12px; }
+  .hud-score { grid-column: 1 / 3; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
   .score { font-size: 48px; }
-  .hud-gauge { grid-column: 1 / -1; }
+  .hud-gauge { grid-row: 2; grid-column: 1; }
+  .hallway { grid-row: 2 / 4; grid-column: 2 / 4; width: 150px; height: 80px; margin: 0; align-self: center; }
   .hud-gauge .label { font-size: 16px; }
   .bar { height: 22px; }
-  .hud-level { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; font-size: 24px; line-height: 1.2; transform-origin: left; }
+  .hud-level { grid-row: 3; grid-column: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 20px; line-height: 1.2; justify-self: start; transform-origin: left; animation-name: level-pop-small; }
   .hud-level .label { font-size: 24px; color: var(--mustard); }
-  .pause { grid-row: 1; grid-column: 2; align-self: start; }
+  .pause { grid-row: 1; grid-column: 3; align-self: start; }
   .sabori { min-height: 112px; }
 }
 @media (max-width: 430px) {
@@ -220,5 +238,5 @@ button.link { min-height: 44px; padding: 0 6px; background: none; box-shadow: no
   .ranking th, .ranking td { padding: 6px 5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hud-level, .stamp { animation: none; }
+  .hud-level, .stamp, .stage canvas { animation: none; }
 }

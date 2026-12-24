@@ -1,10 +1,13 @@
-/** 開発用。?boss=&progress=&slacking=&level=&closeness=&atDoor=&collapsed= で状態を固定して眺める。?sheet=1 は人物の一覧 */
+/** 開発用。?boss=&progress=&slacking=&level=&closeness=&atDoor=&collapsed=&theme= で状態を固定して眺める。?sheet=1 は人物の一覧 */
 import type { StageCue, StageSource, StageView } from '../contracts';
-import { BOSS, CAST, drawPerson } from './people';
+import { drawPerson } from './people';
 import { packFrames } from './pixel';
+import { SETS } from './sets';
 import { AMPS, BOSS_POSES, DANCES, DANCE_STEPS, FROZEN, SLUMP, workPoses } from './poses';
 
 const q = new URLSearchParams(location.search);
+const theme = q.get('theme') === 'classroom' ? 'classroom' : 'office';
+const { cast: CAST, boss: BOSS } = SETS[theme];
 const host = document.getElementById('s')!;
 
 if (q.has('sheet')) {
@@ -39,7 +42,7 @@ if (q.has('sheet')) {
   const fns = new Set<(c: StageCue) => void>();
   const source: StageSource = { view: () => view, onCue: (fn) => (fns.add(fn), () => fns.delete(fn)) };
   // StrictMode と同じく、作ってすぐ壊してから作り直す
-  createStage(host, source)();
-  const destroy = createStage(host, source);
+  createStage(host, source, theme)();
+  const destroy = createStage(host, source, theme);
   Object.assign(window, { stage: { view, cue: (c: StageCue) => fns.forEach((f) => f(c)), destroy, listeners: fns } });
 }

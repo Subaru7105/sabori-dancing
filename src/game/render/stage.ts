@@ -1,15 +1,18 @@
 /** 舞台の進行。StageView と時計から、毎フレームすべての姿勢と位置を決める */
 import Phaser from 'phaser';
 import { BALANCE, DASH_TIME, LEVEL_CHAOS, LEVEL_CLUB, LEVEL_DISCO } from '../../config/balance';
+import type { ThemeId } from '../../config/themes';
 import type { CreateStage, StageCue, StageSource, StageView } from '../contracts';
+import { castSheet, SHEET_COLS, warmCast } from './castSheets';
 import * as fx from './effects';
 import * as fur from './furniture';
 import { iso, PLAYER_SEAT, ROOM, STAGE_HEIGHT, STAGE_WIDTH } from './layout';
-import { BOSS, CAST, drawPerson } from './people';
+import { drawPerson, FOOT_X, FOOT_Y, FRAME_H, FRAME_W } from './people';
 import { hash, packFrames, span } from './pixel';
 import type { Px } from './pixel';
-import { AMPS, BOSS_FRAMES, BOSS_POSES, DANCE_STEPS, DANCES, DASH, FROZEN, SLUMP, WORK, workPoses } from './poses';
+import { AMPS, BOSS_FRAMES, BOSS_POSES, DANCE_STEPS, DASH, WORK } from './poses';
 import * as room from './room';
+import { SETS, type StageSet } from './sets';
 
 type Img = Phaser.GameObjects.Image;
 type P3 = readonly [x: number, y: number, z: number];
@@ -26,19 +29,18 @@ interface Seat {
   aisle: P3;
   /** レベル6での持ち場 */
   club?: P3;
-  props: fur.DeskStyle['props'];
 }
 
 /** CAST と同じ順。1番以降は主人公に近い順で、この順に踊りに加わる */
 const SEATS: readonly Seat[] = [
-  { ...PLAYER_SEAT, rear: true, delay: 0, zeal: 0, aisle: [6.6, 7.1, 0], props: [['mug', 1.75, 0.25, 0xf0353c], ['duck', 0.375, 0.75, 0], ['notes', 1.5, 0.75, 0]] },
-  { x: 4, y: 8, rear: true, delay: 0.1, zeal: 1, aisle: [3.2, 7.3, 0], props: [['drink', 1.75, 0.25, 0xffb524], ['figure', 1.625, 0.75, 0xf4701f]] },
-  { x: 6, y: 6, rear: false, delay: 0.25, zeal: 0, aisle: [7.7, 5.7, 0], props: [['plant', 1.75, 0.375, 0], ['mug', 0.25, 0.75, 0xff9db0]] },
-  { x: 4, y: 6, rear: false, delay: 0.6, zeal: -1, aisle: [2.1, 5.5, 0], props: [['books', 0.375, 0.375, 0x4c78b8], ['papers', 1.75, 0.375, 0]] },
-  { x: 6, y: 10.8, rear: false, delay: 0.35, zeal: 2, aisle: [7.9, 9.8, 0], club: [10.4, 7.2, 12], props: [['drink', 0.25, 0.625, 0xd9483b], ['photo', 1.75, 0.375, 0x2f9e6b]] },
-  { x: 4, y: 10.8, rear: false, delay: 0.45, zeal: 0, aisle: [3.0, 11.4, 0], props: [['figure', 1.75, 0.375, 0x44e0d0], ['drink', 1.75, 0.75, 0x9a5fd0]] },
-  { x: 6, y: 3.2, rear: true, delay: 0.15, zeal: 1, aisle: [7.7, 3.1, 0], props: [['tray', 1.625, 0.625, 0], ['mug', 0.375, 0.75, 0x8f5bb0]] },
-  { x: 4, y: 3.2, rear: true, delay: 0.6, zeal: 0, aisle: [4.7, 2.7, 0], club: [2.5, 0.8, 7], props: [['plant', 1.625, 0.625, 0], ['mug', 0.375, 0.75, 0x7e9a4a]] },
+  { ...PLAYER_SEAT, rear: true, delay: 0, zeal: 0, aisle: [6.6, 7.1, 0] },
+  { x: 4, y: 8, rear: true, delay: 0.1, zeal: 1, aisle: [3.2, 7.3, 0] },
+  { x: 6, y: 6, rear: false, delay: 0.25, zeal: 0, aisle: [7.7, 5.7, 0] },
+  { x: 4, y: 6, rear: false, delay: 0.6, zeal: -1, aisle: [2.1, 5.5, 0] },
+  { x: 6, y: 10.8, rear: false, delay: 0.35, zeal: 2, aisle: [7.9, 9.8, 0], club: [10.4, 7.2, 12] },
+  { x: 4, y: 10.8, rear: false, delay: 0.45, zeal: 0, aisle: [3.0, 11.4, 0] },
+  { x: 6, y: 3.2, rear: true, delay: 0.15, zeal: 1, aisle: [7.7, 3.1, 0] },
+  { x: 4, y: 3.2, rear: true, delay: 0.6, zeal: 0, aisle: [4.7, 2.7, 0], club: [2.5, 0.8, 7] },
 ];
 
 const PARTY = [0xff4f9a, 0x4fd8ff, 0xffd23e, 0x7dff8a, 0xa57bff, 0xff8a3e];
@@ -50,6 +52,8 @@ const DASH_AT = DANCE_AT + AMPS.length * DANCE_STEPS;
 /** 固まる・突っ伏すのコマ。主人公だけが持つ */
 const STILL_AT = DASH_AT + DASH.length;
 const ECHOES = 3;
+/** 別の舞台の絵を先に描くために、1フレームで使ってよいミリ秒 */
+const WARM_BUDGET = 4;
 
 interface Dancer {
   joinAt: number;
@@ -147,16 +151,21 @@ class Office extends Phaser.Scene {
   private beams!: Phaser.GameObjects.Graphics;
   private cord!: Phaser.GameObjects.Graphics;
 
-  constructor(private readonly source: StageSource) {
+  private readonly set: StageSet;
+
+  constructor(private readonly source: StageSource, private readonly theme: ThemeId) {
     super('office');
+    this.set = SETS[theme];
   }
 
   /** 絵を登録する。複数渡すとコマになる */
   private bake(key: string, ...frames: Px[]): void {
-    const cols = 16;
-    const { w, h, ox, oy } = frames[0]!;
-    const tex = this.textures.addCanvas(key, packFrames(frames, cols))!;
-    frames.forEach((_, i) => tex.add(i, 0, (i % cols) * w, Math.floor(i / cols) * h, w, h));
+    this.register(key, packFrames(frames, SHEET_COLS), frames.length, frames[0]!);
+  }
+
+  private register(key: string, sheet: HTMLCanvasElement, count: number, { w, h, ox, oy }: Pick<Px, 'w' | 'h' | 'ox' | 'oy'>): void {
+    const tex = this.textures.addCanvas(key, sheet)!;
+    for (let i = 0; i < count; i++) tex.add(i, 0, (i % SHEET_COLS) * w, Math.floor(i / SHEET_COLS) * h, w, h);
     tex.customData = { ox: ox / w, oy: oy / h };
   }
 
@@ -184,8 +193,8 @@ class Office extends Phaser.Scene {
 
   private bakeRoom(): void {
     this.bake('corridor', room.corridor(false), room.corridor(true));
-    this.bake('walls', room.walls());
-    this.bake('floor', room.floor());
+    this.bake('walls', this.set.walls());
+    this.bake('floor', this.set.floor());
     this.bake('leaf', ...Array.from({ length: room.DOOR_FRAMES }, (_, i) => room.doorLeaf(i)));
     this.bake('glass', ...Array.from({ length: room.GLASS_FRAMES }, (_, i) => room.glass(i)));
     this.bake('knob', room.knob(false), room.knob(true));
@@ -196,42 +205,41 @@ class Office extends Phaser.Scene {
 
     this.lit.push(this.put('walls', -80), this.put('floor', -60));
 
-    this.bake('bossDesk', fur.bossDesk());
+    this.bake('bossDesk', this.set.bossDesk());
     this.place('bossDesk', 1.5, 1.125, 2, 1);
-    this.bake('bossChair', fur.bossChair());
+    this.bake('bossChair', this.set.bossChair());
     this.lit.push(this.put('bossChair', 28, 1.875, 0.125));
 
     SEATS.forEach((s, i) => {
       const dy = s.rear ? s.y + 0.375 : s.y - 1.375;
-      this.bake(`desk${i}`, fur.desk({ rear: s.rear, props: s.props }));
+      this.bake(`desk${i}`, this.set.desk(i, s.rear));
       this.place(`desk${i}`, s.x - 1, dy, 2, 1);
-      if (s.rear) this.bake(`mon${i}`, fur.monitorBack([0xf0353c, 0xffb524, 0, 0, 0, 0, 0x8f5bb0, 0x7e9a4a][i]!));
-      else this.bake(`mon${i}`, ...Array.from({ length: fur.SCREEN_WORK + fur.SCREEN_PARTY }, (_, f) => fur.monitorFront(f, i)));
+      this.bake(`mon${i}`, ...this.set.screen(i, s.rear));
       this.monitors.push(this.put(`mon${i}`, (s.x + dy + 0.5) * 10 + 1, s.x - 0.5, dy + (s.rear ? 0.5 : 0.125), 12));
     });
     this.lit.push(...this.monitors);
 
-    this.bake('chair', ...[0, 1, 2, 3].map((d) => fur.chair(d)));
+    this.bake('chair', ...[0, 1, 2, 3].map((d) => this.set.chair(d)));
     SEATS.forEach((s) => this.chairs.push(this.put('chair', (s.x + s.y) * 10 + (s.rear ? -1 : 1), s.x - 0.5, s.y - 0.5)));
     this.lit.push(...this.chairs);
 
-    this.bake('shelf', fur.bookshelf());
+    this.bake('shelf', this.set.shelf());
     this.place('shelf', 0.125, 2.75, 0.5, 1.75);
-    this.bake('copier', fur.copier(), fur.copier(true));
+    this.bake('copier', this.set.copier(false), this.set.copier(true));
     const copier = this.place('copier', 0.125, 4.875, 1, 1.25);
-    this.bake('cooler', ...[0, 1, 2, 3].map((b) => fur.cooler(b)));
+    this.bake('cooler', ...[0, 1, 2, 3].map((b) => this.set.cooler(b)));
     const cooler = this.place('cooler', 0.125, 6.5, 0.625, 0.625);
-    this.bake('sofa', fur.sofa());
+    this.bake('sofa', this.set.sofa());
     this.place('sofa', 0.125, 7.375, 1, 2.25);
-    this.bake('vending', ...[0, 1, 2, 3].map((n) => fur.vending(n)));
+    this.bake('vending', ...[0, 1, 2, 3].map((n) => this.set.vending(n)));
     const vending = this.place('vending', 10.75, 0.125, 1.25, 0.875);
-    this.bake('reception', fur.reception());
+    this.bake('reception', this.set.reception());
     this.place('reception', 10.5, 1.75, 1.25, 2);
     this.bake('table', fur.meetingTable());
     this.place('table', 9.375, 6.375, 1.5, 2);
     [0, 1, 2, 3].forEach((d) => this.bake(`stool${d}`, fur.stool(d)));
     for (const [d, x, y] of [[3, 8.625, 6.5], [3, 8.625, 7.5], [1, 10.875, 6.5], [1, 10.875, 7.5], [0, 9.75, 5.625], [2, 9.75, 8.375]] as const) this.place(`stool${d}`, x, y, 0.75, 0.75);
-    this.bake('boxes', fur.boxes());
+    this.bake('boxes', this.set.boxes());
     this.place('boxes', 9.25, 10.625, 1, 0.875);
     this.bake('trash', fur.trash());
     this.place('trash', 7.5, 4.3, 0, 0);
@@ -246,7 +254,7 @@ class Office extends Phaser.Scene {
     this.bake('bang', fx.bang());
     this.bake('vein', fx.vein());
     this.bake('steam', fx.steam());
-    this.bake('can', fx.can());
+    this.bake('can', this.set.can());
     this.bake('glint', fx.glint());
     this.bake('ghost', fx.ghost(0), fx.ghost(1));
     this.bake('ball', ...Array.from({ length: fx.BALL_FRAMES }, (_, i) => fx.mirrorBall(i)));
@@ -279,15 +287,13 @@ class Office extends Phaser.Scene {
   }
 
   private bakeBoss(): void {
-    this.bake('boss', ...BOSS_POSES.map((p) => drawPerson(BOSS, p)));
+    this.bake('boss', ...BOSS_POSES.map((p) => drawPerson(this.set.boss, p)));
   }
 
   private bakePeople(): void {
-    CAST.forEach((look, i) => {
-      const seat = SEATS[i]!;
-      const still = i === 0 ? [...FROZEN, ...SLUMP] : [];
-      const dance = AMPS.flatMap((a) => Array.from({ length: DANCE_STEPS }, (_, t) => DANCES[i]!(t / DANCE_STEPS, a)));
-      this.bake(`p${i}`, ...[...workPoses(!seat.rear), ...dance, ...DASH, ...still].map((p) => drawPerson(look, p)));
+    SEATS.forEach((seat, i) => {
+      const { canvas, count } = castSheet(this.theme, i, seat.rear);
+      this.register(`p${i}`, canvas, count, { w: FRAME_W, h: FRAME_H, ox: FOOT_X, oy: FOOT_Y });
       this.shadows.push(this.put('shade', -30).setTint(0x3a1838).setAlpha(0.26));
       this.bodies.push(this.put(`p${i}`, 0));
       this.echoes.push(Array.from({ length: ECHOES }, (_, e) => this.put(`p${i}`, 0).setTint(0xbfe6ff).setAlpha(0.55 - e * 0.15)));
@@ -347,6 +353,7 @@ class Office extends Phaser.Scene {
     this.updateFurniture(party);
     this.updateDisco(party);
     this.updateMarks(v, party);
+    if (this.clock > 0.5) warmCast(SEATS.map((s) => s.rear), WARM_BUDGET);
   }
 
   private updateLight(v: StageView, party: number): void {
@@ -649,7 +656,7 @@ class Office extends Phaser.Scene {
   }
 }
 
-export const createStage: CreateStage = (parent, source) => {
+export const createStage: CreateStage = (parent, source, theme) => {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -661,7 +668,7 @@ export const createStage: CreateStage = (parent, source) => {
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     scale: { mode: Phaser.Scale.NONE },
-    scene: new Office(source),
+    scene: new Office(source, theme),
   });
   const style = () => Object.assign(game.canvas.style, { width: '100%', height: '100%', display: 'block', imageRendering: 'pixelated', pointerEvents: 'none' });
   if (game.canvas) style();

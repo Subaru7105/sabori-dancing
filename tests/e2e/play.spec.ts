@@ -219,7 +219,12 @@ test('縦向きのスマートフォンでは、桁が増えてもスコア・�
   const width = page.viewportSize()!.width;
   expect(gauge.y).toBeGreaterThanOrEqual(score.y + score.height);
   expect(level.y).toBeGreaterThanOrEqual(gauge.y + gauge.height);
-  expect(gauge.width).toBeGreaterThan(width * 0.85);
+  const hallway = await box('.hallway');
+  expect(gauge.width).toBeGreaterThan(width * 0.4);
+  expect(gauge.x + gauge.width).toBeLessThanOrEqual(hallway.x);
+  expect(level.x + level.width).toBeLessThanOrEqual(hallway.x);
+  expect(hallway.y).toBeGreaterThanOrEqual(pause.y + pause.height);
+  expect(hallway.x + hallway.width).toBeGreaterThan(width - 24);
   expect(pause.x + pause.width).toBeGreaterThan(width - 24);
   expect(score.x + score.width).toBeLessThanOrEqual(pause.x);
 });
@@ -247,6 +252,32 @@ test('タイトル画面をタップするとBGMが流れ、出勤すると止�
   await page.getByRole('button', { name: '出勤する' }).click();
   await expect(page.getByTestId('sabori')).toBeVisible();
   expect(await page.evaluate(() => window.__session!.getUi().titleMusic)).toBe(false);
+});
+
+test('タイトルを左へスワイプすると教室になり、更新の下スワイプは妨げない', async ({ page }) => {
+  await page.goto('/');
+  const swipe = async (dx: number, dy: number) => {
+    const { width, height } = page.viewportSize()!;
+    await page.mouse.move(width / 2, height * 0.45);
+    await page.mouse.down();
+    await page.mouse.move(width / 2 + dx, height * 0.45 + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  const scroll = () => page.evaluate(() => [document.documentElement, document.body].map((e) => getComputedStyle(e).overscrollBehaviorY));
+  expect(await scroll()).toEqual(['auto', 'auto']);
+  expect(await page.locator('.app').evaluate((e) => getComputedStyle(e).touchAction)).toBe('pan-y');
+
+  await swipe(0, 120);
+  await expect(page.getByRole('button', { name: '出勤する' })).toBeVisible();
+  await swipe(-100, 10);
+  await expect(page.getByText('先生がいない間にサボれ！')).toBeVisible();
+  await expect(page.locator('.stage-canvas[data-theme="classroom"] canvas')).toHaveCount(1);
+  await swipe(100, 0);
+  await expect(page.getByRole('button', { name: '出勤する' })).toBeVisible();
+  await page.getByRole('button', { name: '教室へ' }).click();
+  await page.getByRole('button', { name: '登校する' }).click();
+  await expect(page.getByTestId('sabori')).toContainText('先生が席を立つのを待て');
+  expect(await scroll()).toEqual(['none', 'none']);
 });
 
 test('称号に届くと、過労でも前向きな結果になる', async ({ page }) => {

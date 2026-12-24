@@ -1,5 +1,6 @@
 import { BALANCE, LEVEL_CHAOS, LEVEL_CLUB, LEVEL_DISCO } from '../config/balance';
 import { titleOf } from '../config/titles';
+import { songTitle, themeOf, THEMES, type ThemeId } from '../config/themes';
 import { TRACKS, trackOf, type TrackId } from '../config/tracks';
 import type { AudioPort, StageCue, StageSource, StageView, Volumes } from '../game/contracts';
 import { GameEngine } from '../game/core/engine';
@@ -23,6 +24,8 @@ export interface UiState {
   level: number;
   over: GameOverReason | null;
   volumes: Volumes;
+  /** 舞台。見た目と言葉だけが変わる */
+  theme: ThemeId;
   track: TrackId;
   /** 仕事中の選曲ができるか */
   canPickTrack: boolean;
@@ -59,6 +62,7 @@ export class Session implements StageSource {
     this.ui = {
       screen: 'title', paused: false, phase: 'READY', canSlack: false, slacking: false, score: 0,
       best: load('best', 0), newBest: false, gauge: BALANCE.gauge.max, level: 1, over: null, volumes,
+      theme: themeOf(load<ThemeId>('theme', 'office')).id,
       track: 'disco', canPickTrack: false, titleMusic: false,
     };
     audio.setVolumes(volumes);
@@ -133,6 +137,19 @@ export class Session implements StageSource {
     this.audio.unlock();
     this.audio.startMusic(LEVEL_CLUB);
     this.patch({ titleMusic: true });
+  }
+
+  /** 舞台を変える。タイトル画面でだけできる */
+  setTheme(theme: ThemeId) {
+    if (this.ui.screen !== 'title') return;
+    this.patch({ theme });
+    save('theme', theme);
+  }
+
+  /** 並び順で隣の舞台へ移る。端では何もしない */
+  moveTheme(step: 1 | -1) {
+    const next = THEMES[THEMES.findIndex((t) => t.id === this.ui.theme) + step];
+    if (next) this.setTheme(next.id);
   }
 
   press() {
@@ -251,7 +268,7 @@ export class Session implements StageSource {
         for (const t of TRACKS) {
           if (t.unlockLevel !== e.level) continue;
           this.setTrack(t.id);
-          this.cue({ type: 'track', title: t.title });
+          this.cue({ type: 'track', title: songTitle(themeOf(this.ui.theme), t.id) });
         }
         // 回避ボーナスで上がったときは仕事中なので、パーティーは次のサボりまで始めない
         if (player === 'SLACKING' && e.level >= LEVEL_DISCO) this.audio.startMusic(e.level);

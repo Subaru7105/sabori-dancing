@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Session } from '../app/session';
+import { themeOf } from '../config/themes';
 import { GameControls } from './GameControls';
 import { Hud } from './Hud';
 import { PausePanel } from './PausePanel';
@@ -7,7 +8,9 @@ import { RankingPanel } from './RankingPanel';
 import { ResultPanel } from './ResultPanel';
 import { Stage } from './Stage';
 import { TitleScreen } from './TitleScreen';
+import { ThemeSwitch } from './ThemeSwitch';
 import { useHoldInput } from './useHoldInput';
+import { useSwipe } from './useSwipe';
 
 export function App({ session }: { session: Session }) {
   const ui = useSyncExternalStore(session.subscribe, session.getUi);
@@ -18,14 +21,20 @@ export function App({ session }: { session: Session }) {
   const playing = ui.screen === 'playing' && !ui.paused;
   const hold = useHoldInput(session, playing);
 
+  const swipe = useSwipe((to) => session.moveTheme(to === 'left' ? 1 : -1));
+  const title = ui.screen === 'title';
+
+  // 操作の受け口はどちらか一方だけにする
   return (
-    <main className="app" data-screen={ui.screen} {...hold} onClick={() => session.playTitle()}>
+    <main className="app" data-screen={ui.screen} {...(title ? swipe : hold)} onClick={() => session.playTitle()}>
       <header className="top">
-        {ui.screen === 'title' ? <TitleHead /> : <Hud ui={ui} onPause={() => session.pause()} />}
+        {title ? <TitleHead boss={themeOf(ui.theme).boss} /> : <Hud session={session} ui={ui} />}
       </header>
-      <Stage session={session} silent={ui.volumes.sfx === 0} playing={ui.screen === 'playing'} />
+      <Stage session={session} silent={ui.volumes.sfx === 0} playing={ui.screen === 'playing'} theme={ui.theme}>
+        {title && <ThemeSwitch session={session} ui={ui} />}
+      </Stage>
       <footer className="bottom">
-        {ui.screen === 'title' ? <TitleScreen session={session} ui={ui} onRanking={openRanking} /> : <GameControls ui={ui} />}
+        {title ? <TitleScreen session={session} ui={ui} onRanking={openRanking} /> : <GameControls ui={ui} />}
       </footer>
       {ui.paused && <PausePanel session={session} ui={ui} />}
       {ui.screen === 'result' && <ResultPanel session={session} ui={ui} onRanking={openRanking} />}
@@ -34,11 +43,11 @@ export function App({ session }: { session: Session }) {
   );
 }
 
-function TitleHead() {
+function TitleHead({ boss }: { boss: string }) {
   return (
     <div className="title-head">
       <h1>SABORI DANCING</h1>
-      <p>上司がいない間にサボれ！</p>
+      <p>{boss}がいない間にサボれ！</p>
     </div>
   );
 }

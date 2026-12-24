@@ -1,14 +1,14 @@
 import type { UiState } from '../app/session';
 import { titleOf } from '../config/titles';
+import { levelName, themeOf } from '../config/themes';
 import { ending } from './ending';
-import { levelName } from './levelNames';
 
 /** Xの投稿画面を、結果を書き込んだ状態で開くURL */
-export function shareUrl(ui: Pick<UiState, 'score' | 'level' | 'over'>, page: URL): string {
+export function shareUrl(ui: Pick<UiState, 'score' | 'level' | 'over' | 'theme'>, page: URL): string {
   const title = titleOf(ui.score);
   const text = [
     title ? `「${title.name}」の称号を獲得！` : ending(ui),
-    `サボりスコア ${ui.score.toLocaleString('ja-JP')}（Lv.${ui.level} ${levelName(ui.level)}）`,
+    `サボりスコア ${ui.score.toLocaleString('ja-JP')}（Lv.${ui.level} ${levelName(themeOf(ui.theme), ui.level)}）`,
     '#SABORIDANCING',
   ].join('\n');
   const params = new URLSearchParams({ text });

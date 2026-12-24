@@ -1,4 +1,5 @@
 /** ロジック・描画・音響の境界。変更はメイン担当だけが行う。 */
+import type { ThemeId } from '../config/themes';
 import type { TrackId } from '../config/tracks';
 import type { DodgeRank, SlackingLevel } from './core/types';
 
@@ -34,7 +35,7 @@ export interface StageSource {
 }
 
 /** 描画の入り口。戻り値を呼ぶと破棄する */
-export type CreateStage = (parent: HTMLElement, source: StageSource) => () => void;
+export type CreateStage = (parent: HTMLElement, source: StageSource, theme: ThemeId) => () => void;
 
 export interface Volumes {
   /** 0..1 */

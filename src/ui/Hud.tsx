@@ -1,7 +1,8 @@
-import type { UiState } from '../app/session';
-import { levelName } from './levelNames';
+import type { Session, UiState } from '../app/session';
+import { levelName, themeOf } from '../config/themes';
+import { Hallway } from './Hallway';
 
-export function Hud({ ui, onPause }: { ui: UiState; onPause: () => void }) {
+export function Hud({ session, ui }: { session: Session; ui: UiState }) {
   return (
     <div className="hud">
       <div className="hud-score">
@@ -17,10 +18,11 @@ export function Hud({ ui, onPause }: { ui: UiState; onPause: () => void }) {
       </div>
       <div className="hud-level" key={ui.level} data-testid="level">
         <span className="label">Lv.{ui.level}</span>
-        <span>{levelName(ui.level)}</span>
+        <span>{levelName(themeOf(ui.theme), ui.level)}</span>
       </div>
+      <Hallway session={session} theme={ui.theme} />
       {ui.screen === 'playing' && !ui.over && (
-        <button type="button" className="pause" data-ui onClick={onPause} aria-label="一時停止">
+        <button type="button" className="pause" data-ui onClick={() => session.pause()} aria-label="一時停止">
           <i /><i />
         </button>
       )}

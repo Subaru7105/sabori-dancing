@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { ReactNode } from 'react';
 import type { Session } from '../app/session';
+import { themeOf, type ThemeId } from '../config/themes';
 import type { StageCue } from '../game/contracts';
 import { DOOR_ANCHOR, STAGE_HEIGHT, STAGE_WIDTH } from '../game/render/layout';
 
@@ -39,7 +41,16 @@ const at = (p: { x: number; y: number }): CSSProperties => ({
   top: `${(p.y / STAGE_HEIGHT) * 100}%`,
 });
 
-export function Stage({ session, silent, playing }: { session: Session; silent: boolean; playing: boolean }) {
+interface Props {
+  session: Session;
+  silent: boolean;
+  playing: boolean;
+  theme: ThemeId;
+  children: ReactNode;
+}
+
+export function Stage({ session, silent, playing, theme, children }: Props) {
+  const { place } = themeOf(theme);
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -59,7 +70,7 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
     import('../game/render/stage').then(
       ({ createStage }) => {
         clearReloaded();
-        if (!cancelled) destroy = createStage(canvas.current!, session);
+        if (!cancelled) destroy = createStage(canvas.current!, session, theme);
       },
       () => {
         if (!cancelled && !reloadOnce()) setFailed(true);
@@ -69,7 +80,7 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
       cancelled = true;
       destroy?.();
     };
-  }, [session]);
+  }, [session, theme]);
 
   useEffect(() => {
     let id = 0;
@@ -83,10 +94,10 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
   return (
     <div className="stage-area" ref={area}>
       <div className="stage" style={size}>
-        <div className="stage-canvas" ref={canvas} role="img" aria-label="オフィス全体を斜め上から見た図" />
+        <div className="stage-canvas" data-theme={theme} ref={canvas} role="img" aria-label={`${place}全体を斜め上から見た図`} />
         {failed && (
           <p className="stage-failed" role="alert" data-ui>
-            オフィスを読み込めませんでした。
+            {place}を読み込めませんでした。
             <button type="button" onClick={() => window.location.reload()}>読み込み直す</button>
           </p>
         )}
@@ -106,6 +117,7 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
           ) : null,
         )}
       </div>
+      {children}
     </div>
   );
 }
