@@ -14,6 +14,26 @@ function fit(width: number, height: number) {
   return { width: STAGE_WIDTH * scale, height: STAGE_HEIGHT * scale };
 }
 
+const RELOADED = 'sabori-office:reloaded';
+/** 公開の切り替え中は古いファイルが消えて読み込めないことがある。一度だけページごと取り直す */
+function reloadOnce(): boolean {
+  try {
+    if (sessionStorage.getItem(RELOADED)) return false;
+    sessionStorage.setItem(RELOADED, '1');
+  } catch {
+    return false; // 記録できない環境では、読み直しを繰り返さないようにする
+  }
+  window.location.reload();
+  return true;
+}
+function clearReloaded() {
+  try {
+    sessionStorage.removeItem(RELOADED);
+  } catch {
+    // 記録できない環境では、消すものもない
+  }
+}
+
 const at = (p: { x: number; y: number }): CSSProperties => ({
   left: `${(p.x / STAGE_WIDTH) * 100}%`,
   top: `${(p.y / STAGE_HEIGHT) * 100}%`,
@@ -23,6 +43,7 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [failed, setFailed] = useState(false);
   const [pops, setPops] = useState<Pop[]>([]);
 
   useEffect(() => {
@@ -35,9 +56,15 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
   useEffect(() => {
     let destroy: (() => void) | null = null;
     let cancelled = false;
-    void import('../game/render/stage').then(({ createStage }) => {
-      if (!cancelled) destroy = createStage(canvas.current!, session);
-    });
+    import('../game/render/stage').then(
+      ({ createStage }) => {
+        clearReloaded();
+        if (!cancelled) destroy = createStage(canvas.current!, session);
+      },
+      () => {
+        if (!cancelled && !reloadOnce()) setFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
       destroy?.();
@@ -57,6 +84,12 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
     <div className="stage-area" ref={area}>
       <div className="stage" style={size}>
         <div className="stage-canvas" ref={canvas} role="img" aria-label="オフィス全体を斜め上から見た図" />
+        {failed && (
+          <p className="stage-failed" role="alert" data-ui>
+            オフィスを読み込めませんでした。
+            <button type="button" onClick={() => window.location.reload()}>読み込み直す</button>
+          </p>
+        )}
         {playing && pops.map((p) =>
           p.type === 'dodge' ? (
             <span key={`dodge${p.id}`} className="pop-dodge" data-rank={p.rank} role="status">

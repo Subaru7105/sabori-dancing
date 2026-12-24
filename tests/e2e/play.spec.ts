@@ -252,3 +252,21 @@ test('称号に届くと、過労でも前向きな結果になる', async ({ pa
   await expect(card.getByText('サボりきって、燃え尽きた！')).toBeVisible();
   await expect(card.getByText('「サボり達人」まで あと 6,800点')).toBeVisible();
 });
+
+test('ゲーム本体の読み込みに一度失敗しても自動で復帰し、続くときは知らせる', async ({ page }) => {
+  let broken = 1;
+  await page.route('**/render/stage.ts*', (route) => (broken-- > 0 ? route.abort() : route.continue()));
+  await page.goto('/');
+  await expect(page.locator('.stage canvas')).toHaveCount(1);
+
+  broken = 99;
+  await page.goto('/');
+  await expect(page.getByText('オフィスを読み込めませんでした')).toBeVisible();
+  broken = 0;
+  await page.getByRole('button', { name: '読み込み直す' }).click();
+  await expect(page.locator('.stage canvas')).toHaveCount(1);
+  // わざと遮断した分は、ブラウザ自身がコンソールに記録する
+  const seen = (page as Page & { errors: string[] }).errors;
+  expect(seen.every((e) => e.includes('ERR_FAILED'))).toBe(true);
+  seen.length = 0;
+});
