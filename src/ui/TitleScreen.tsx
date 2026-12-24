@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Session, UiState } from '../app/session';
 import { songTitle, themeOf } from '../config/themes';
 import { TRACKS, type TrackId } from '../config/tracks';
+import { Icon } from './Icon';
 import { VolumeSettings } from './VolumeSettings';
 
 export function TitleScreen({ session, ui, onRanking }: { session: Session; ui: UiState; onRanking: () => void }) {
@@ -13,10 +14,10 @@ export function TitleScreen({ session, ui, onRanking }: { session: Session; ui: 
       <button type="button" className="title-song" aria-pressed={ui.titleMusic} onClick={() => session.toggleTitle()}>
         ♪ {ui.titleMusic ? <>{songTitle(theme, ui.titleTrack)}<span>（タップでミュート）</span></> : 'タップでBGM'}
       </button>
-      <div className="buttons">
+      <div className="title-buttons">
+        {session.ranking && <button type="button" aria-label="ランキング" title="ランキング" onClick={onRanking}><Icon name="trophy" /></button>}
         <button type="button" className="primary" onClick={() => session.start()}>{theme.start}</button>
-        {session.ranking && <button type="button" onClick={onRanking}>ランキング</button>}
-        <button type="button" aria-expanded={settings} onClick={() => setSettings(!settings)}>サウンド設定</button>
+        <button type="button" aria-label="サウンド設定" title="サウンド設定" aria-expanded={settings} onClick={() => setSettings(!settings)}><Icon name="sound" /></button>
       </div>
       {settings ? (
         <div className="title-settings" data-ui>

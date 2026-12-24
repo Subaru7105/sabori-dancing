@@ -261,6 +261,22 @@ test('タイトル画面のタップで再生とミュートが切り替わり�
   expect(await page.evaluate(() => window.__session!.getUi().titleMusic)).toBe(false);
 });
 
+test('タイトルのボタンは横1行に並び、出勤ボタンが真ん中に来る', async ({ page }) => {
+  await page.goto('/');
+  for (const size of [page.viewportSize()!, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(size);
+    const boxes = await Promise.all(['ランキング', '出勤する', 'サウンド設定'].map(async (name) =>
+      (await page.getByRole('button', { name }).boundingBox())!));
+    const [left, main, right] = boxes as [typeof boxes[0], typeof boxes[0], typeof boxes[0]];
+    expect(new Set(boxes.map((b) => b.y)).size).toBe(1);
+    expect(left.x + left.width).toBeLessThan(main.x);
+    expect(main.x + main.width).toBeLessThan(right.x);
+    const menu = (await page.locator('.title-menu').boundingBox())!;
+    expect(Math.abs(main.x + main.width / 2 - (menu.x + menu.width / 2))).toBeLessThan(1);
+    expect(right.x + right.width).toBeLessThanOrEqual(size.width);
+  }
+});
+
 test('タイトルで流す曲をサウンド設定で選べ、次に開いても覚えている', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'サウンド設定' }).click();

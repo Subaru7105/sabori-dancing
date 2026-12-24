@@ -137,6 +137,13 @@ button.primary:hover { background: #dc4a3b; }
 .title-menu .title-song { min-height: 32px; padding: 0 8px; font-size: 16px; color: var(--mustard); background: none; box-shadow: none; }
 .title-song span { display: inline-block; }
 .title-menu .title-song:active { transform: none; }
+/* 出勤ボタンを、ランキングのボタンがない環境でも真ん中に置く */
+.title-buttons { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 12px; width: min(100%, 360px); }
+.title-buttons button { min-height: 56px; padding: 0; display: grid; place-items: center; }
+.title-buttons .primary { grid-column: 2; font-size: 22px; }
+.title-buttons button:last-child { grid-column: 3; }
+.title-buttons [aria-expanded='true'] { background: var(--mustard); }
+.icon { width: 32px; height: 32px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .volumes { display: grid; gap: 4px; width: min(100%, 320px); }
 .volume { display: grid; grid-template-columns: 4em 1fr 2em; gap: 10px; align-items: center; min-height: 40px; text-align: left; }
@@ -218,9 +225,6 @@ button.link { min-height: 44px; padding: 0 6px; background: none; box-shadow: no
   .title-head h1 { font-size: 32px; }
   /* 設定を開いたら説明を畳み、タイトルに重ならない高さに収める */
   .title-menu:has(.title-settings) > p { display: none; }
-  .title-menu:has(.title-settings) .buttons { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-  .title-menu:has(.title-settings) .buttons button { padding: 8px 4px; }
-  .title-menu:has(.title-settings) .primary { grid-column: 1 / -1; }
   .song-pick { font-size: 14px; }
   .card { gap: 10px; padding: 14px 20px; }
   .result { padding-top: 20px; width: min(100%, 460px); }
