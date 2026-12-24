@@ -87,8 +87,8 @@ const SLACKS = 0x5f6782;
 const TIGHTS = 0x3a3548;
 /** 教室の顔ぶれ。席と踊りは CAST の同じ番号と共通 */
 export const STUDENTS: readonly Look[] = [
-  // 0 主人公: 真っ赤なジャージ
-  { skin: 0xf9cfa4, hair: 0x4a2f38, front: '776556456545789', rear: 'aabbccccbba9875', shirt: 0xf0353c, pants: 0xc42a34, shoes: 0xfdf6ea, extras: ['cardigan', 'spiky'] },
+  // 0 主人公: 白シャツに真っ赤なニットベスト
+  { skin: 0xf9cfa4, hair: 0x4a2f38, front: '776556456545789', rear: 'aabbccccbba9875', shirt: 0xf0353c, sleeve: 0xfff8ec, pants: NAVY, shoes: 0xfdf6ea, extras: ['vest', 'spiky'] },
   // 1 アフロの人気者。シャツ姿
   { skin: 0xa9683f, hair: 0x40272a, front: '665444444445899', rear: 'bbbbbbbbbbb9877', shirt: 0xfff4dc, pants: NAVY, shoes: 0xfff1d8, extras: ['afro', 'tie'], accent: 0xf4701f },
   // 2 金髪ポニーテール。クリーム色のカーディガン

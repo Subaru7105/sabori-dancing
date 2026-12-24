@@ -24,6 +24,8 @@ export interface Balance {
     workDrainPerSec: number;
     /** レベルが1上がるごとに、1秒あたりの減りに足す量 */
     workDrainPerLevel: number;
+    /** 全員そろったあと、上司が戻るごとに足す量。パーティーを頂点に、誰もがほどなく終わるようにする */
+    encoreDrainPerReturn: number;
     /** サボり始めてから回復が始まるまで */
     recoverDelay: number;
     recoverPerSec: number;
@@ -39,8 +41,8 @@ export interface Balance {
     /** 神回避が続くと得点が2倍、3倍……になる。その上限 */
     maxStreak: number;
   };
-  /** 要素 i は Lv.(i+1) の条件と踊る同僚の人数 */
-  levels: readonly { minScore: number; dancers: number }[];
+  /** 要素 i は Lv.(i+1) になるスコア */
+  levels: readonly { minScore: number }[];
   /** levels を超えたあとは、サボりこの秒数ごとに1レベルずつ上限なく上がる */
   endlessLevelSeconds: number;
   /**
@@ -54,22 +56,22 @@ export const BALANCE: Balance = {
   time: {
     ready: 1.4,
     firstPresent: [2.5, 4],
-    present: [3, 6],
+    present: [2, 3.5],
     leaving: 2.2,
-    away: [5, 12],
+    away: [4, 8],
     warning: [3, 4],
     entering: 2.2,
   },
-  gauge: { max: 100, workDrainPerSec: 1, workDrainPerLevel: 0.35, recoverDelay: 2, recoverPerSec: 2 },
+  gauge: { max: 100, workDrainPerSec: 1, workDrainPerLevel: 0.17, encoreDrainPerReturn: 10, recoverDelay: 2, recoverPerSec: 2 },
   score: { perSecPerLevel: 10 },
   dodge: { minSlack: 1, god: { within: 0.5, worth: 5, heal: 40 }, close: { within: 1, worth: 2, heal: 0 }, maxStreak: 5 },
   levels: [
-    { minScore: 0, dancers: 0 },
-    { minScore: 10, dancers: 1 },
-    { minScore: 50, dancers: 3 },
-    { minScore: 140, dancers: 6 },
-    { minScore: 300, dancers: 7 },
-    { minScore: 550, dancers: 7 },
+    { minScore: 0 },
+    { minScore: 10 },
+    { minScore: 50 },
+    { minScore: 140 },
+    { minScore: 300 },
+    { minScore: 550 },
   ],
   endlessLevelSeconds: 5,
   footsteps: [
@@ -79,9 +81,12 @@ export const BALANCE: Balance = {
   ],
 };
 
-/** ミラーボールとBGMが出るレベル / オフィスがクラブ化するレベル */
-export const LEVEL_CHAOS = 4;
-export const LEVEL_DISCO = 5;
-export const LEVEL_CLUB = 6;
+/**
+ * 一緒に踊る同僚の最大人数。上司が無事に戻ってくるたびに1人ずつ増え、全員そろうとパーティーになる。
+ * 以下は演出が加わる人数: コピー機などの暴走 / ミラーボール / 全員そろったクラブ
+ */
+export const CREW_MAX = 7;
+export const CREW_CHAOS = 3;
+export const CREW_DISCO = 5;
 /** 仕事に戻るときの高速移動にかかる秒数。見た目と音だけで、判定は離した瞬間に終わっている */
 export const DASH_TIME = 0.3;

@@ -3,7 +3,7 @@ import type { StageView } from '../../../src/game/contracts';
 import { HALL_DOOR, HALL_FAR, walk } from '../../../src/game/render/hallway';
 
 const view = (v: Partial<StageView>): StageView => ({
-  boss: 'out', progress: 0, slacking: false, level: 1, closeness: null, atDoor: false, collapsed: false, paused: false, bpm: 126, ...v,
+  boss: 'out', progress: 0, slacking: false, party: 1, closeness: null, atDoor: false, collapsed: false, paused: false, bpm: 126, ...v,
 });
 
 describe('廊下の小窓', () => {

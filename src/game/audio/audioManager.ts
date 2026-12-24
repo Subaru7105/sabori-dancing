@@ -1,7 +1,7 @@
 import type { AudioPort, Volumes } from '../contracts';
 import { DASH_TIME } from '../../config/balance';
 import type { TrackId } from '../../config/tracks';
-import type { DodgeRank, SlackingLevel } from '../core/types';
+import type { DodgeRank } from '../core/types';
 import { midi, Music, stepTimeOf } from './music';
 import { SCORES } from './scores';
 import { createNoise, Synth } from './synth';
@@ -9,6 +9,10 @@ import { createNoise, Synth } from './synth';
 /** 音量1のときの内部レベル。全部が重なっても歪みにくい値に抑える */
 const SFX_LEVEL = 1;
 const BGM_LEVEL = 0.6;
+/** 盛り上がり0のときの、音量とこもり具合。イヤホンから漏れるくらいから始める */
+const QUIET_GAIN = 0.3;
+const QUIET_CUTOFF = 900;
+const OPEN_CUTOFF = 20000;
 const DUCKED = 0.22;
 const DUCK_TIME = 0.012;
 const UNDUCK_TIME = 0.3;
@@ -42,6 +46,9 @@ interface Rig {
   sfxGain: GainNode;
   bgmGain: GainNode;
   duck: GainNode;
+  /** 盛り上がりに応じて、BGMの音量とこもり具合を変える */
+  swell: GainNode;
+  muffle: BiquadFilterNode;
   sfx: Synth;
   /** サボり中だけの効果音。仕事に戻ったら余韻ごと消す */
   party: Synth;
@@ -92,8 +99,12 @@ export class AudioManager implements AudioPort {
     this.rig.music.setPaused(false);
   }
 
-  startMusic(level: SlackingLevel) {
-    this.rig?.music.start(level);
+  startMusic(intensity: number) {
+    if (!this.rig) return;
+    const k = clamp01(intensity);
+    this.rig.swell.gain.value = mix(QUIET_GAIN, 1, k);
+    this.rig.muffle.frequency.value = QUIET_CUTOFF * (OPEN_CUTOFF / QUIET_CUTOFF) ** k;
+    this.rig.music.start(k === 1);
   }
 
   setTrack(id: TrackId) {
@@ -298,12 +309,16 @@ export class AudioManager implements AudioPort {
     const sfxGain = gain(master);
     const bgmGain = gain(master);
     const duck = gain(bgmGain);
+    const swell = gain(duck);
+    const muffle = ctx.createBiquadFilter();
+    muffle.type = 'lowpass';
+    muffle.connect(swell);
     const noise = createNoise(ctx);
     const rig: Rig = {
-      ctx, sfxGain, bgmGain, duck,
+      ctx, sfxGain, bgmGain, duck, swell, muffle,
       sfx: new Synth(ctx, sfxGain, noise),
       party: new Synth(ctx, sfxGain, noise),
-      music: new Music(ctx, duck, noise),
+      music: new Music(ctx, muffle, noise),
     };
     this.applyVolumes(rig);
     return rig;

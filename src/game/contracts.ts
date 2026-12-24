@@ -1,7 +1,7 @@
 /** ロジック・描画・音響の境界。変更はメイン担当だけが行う。 */
 import type { ThemeId } from '../config/themes';
 import type { TrackId } from '../config/tracks';
-import type { DodgeRank, SlackingLevel } from './core/types';
+import type { DodgeRank } from './core/types';
 
 /** 描画側が毎フレーム読む、画面に必要な情報だけの要約 */
 export interface StageView {
@@ -9,7 +9,8 @@ export interface StageView {
   /** leaving / entering / caught の進み具合 0..1 */
   progress: number;
   slacking: boolean;
-  level: SlackingLevel;
+  /** 今踊れる人数。主人公だけなら1、全員そろうと CREW_MAX + 1 */
+  party: number;
   /** 足音の近さ 0..1。予告中でなければ null */
   closeness: number | null;
   /** 足音が止まり、ドアノブに手がかかった状態 */
@@ -24,7 +25,7 @@ export interface StageView {
 /** 一瞬の出来事。状態から導けない演出のきっかけにだけ使う */
 export type StageCue =
   | { type: 'sun' }
-  | { type: 'levelUp'; level: SlackingLevel }
+  | { type: 'levelUp'; level: number }
   | { type: 'dodge'; rank: DodgeRank; points: number; heal: number; streak: number }
   | { type: 'track'; title: string }
   | { type: 'footstep'; stage: number };
@@ -51,8 +52,8 @@ export interface AudioPort {
   /** 一時停止。再生中の音も含めて止まり、resume() で続きから鳴る */
   suspend(): void;
   resume(): void;
-  /** 再生中なら、レベルに応じた編曲の切り替えだけを行う */
-  startMusic(level: SlackingLevel): void;
+  /** intensity: 盛り上がり 0..1。小さいほど遠くこもって聞こえ、1で全開になる。再生中なら盛り上がりだけを変える */
+  startMusic(intensity: number): void;
   /** 再生中なら、その場で切り替わる */
   setTrack(id: TrackId): void;
   /** 選んだ曲の出だしを小さく鳴らす */

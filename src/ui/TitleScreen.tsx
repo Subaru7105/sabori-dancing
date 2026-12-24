@@ -9,7 +9,9 @@ export function TitleScreen({ session, ui, onRanking }: { session: Session; ui: 
   return (
     <div className="title-menu">
       <p>足音が聞こえたら、すぐに{theme.work}に戻れ！</p>
-      <p className="title-song">♪ {ui.titleMusic ? songTitle(theme, ui.track) : 'タップでBGM'}</p>
+      <button type="button" className="title-song" aria-pressed={ui.titleMusic} onClick={() => session.toggleTitle()}>
+        ♪ {ui.titleMusic ? <>{songTitle(theme, ui.track)}<span>（タップでミュート）</span></> : 'タップでBGM'}
+      </button>
       <div className="buttons">
         <button type="button" className="primary" onClick={() => session.start()}>{theme.start}</button>
         {session.ranking && <button type="button" onClick={onRanking}>ランキング</button>}

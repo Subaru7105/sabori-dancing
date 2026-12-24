@@ -233,9 +233,8 @@ test('BGMが出たあとは、仕事中にボタンを押すと曲が変わる',
   await page.evaluate(() => {
     const s = window.__session!;
     for (let i = 0; i < 500 && s.getUi().phase !== 'BOSS_PRESENT'; i++) s.tick(0.02);
-    const { score, boss } = s.engine!.state;
-    Object.assign(score, { points: 300, level: 5 });
-    boss.duration = 99;
+    s.engine!.state.returns = 1;
+    s.engine!.state.boss.duration = 99;
   });
   const button = page.getByTestId('sabori');
   await expect(button).toContainText('残業ディスコ');
@@ -244,8 +243,15 @@ test('BGMが出たあとは、仕事中にボタンを押すと曲が変わる',
   expect(await slacking(page)).toBe(false);
 });
 
-test('タイトル画面をタップするとBGMが流れ、出勤すると止まる', async ({ page }) => {
+test('タイトル画面のタップで再生とミュートが切り替わり、出勤すると止まる', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByText('タップでBGM')).toBeVisible();
+  await page.locator('.stage').click();
+  await expect(page.getByText('♪ 残業ディスコ')).toBeVisible();
+  await page.locator('.stage').click();
+  await expect(page.getByText('タップでBGM')).toBeVisible();
+  // 部品を押しても切り替わらない
+  await page.getByRole('button', { name: 'サウンド設定' }).click();
   await expect(page.getByText('タップでBGM')).toBeVisible();
   await page.locator('.stage').click();
   await expect(page.getByText('♪ 残業ディスコ')).toBeVisible();
@@ -271,6 +277,7 @@ test('タイトルを左へスワイプすると教室になり、更新の下�
   await expect(page.getByRole('button', { name: '出勤する' })).toBeVisible();
   await swipe(-100, 10);
   await expect(page.getByText('先生がいない間にサボれ！')).toBeVisible();
+  await expect(page.getByText('タップでBGM')).toBeVisible();
   await expect(page.locator('.stage-canvas[data-theme="classroom"] canvas')).toHaveCount(1);
   await swipe(100, 0);
   await expect(page.getByRole('button', { name: '出勤する' })).toBeVisible();

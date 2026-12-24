@@ -1,5 +1,4 @@
 import type { UiState } from '../app/session';
-import { LEVEL_DISCO } from '../config/balance';
 import { songTitle, themeOf } from '../config/themes';
 
 function label(ui: UiState): [string, string] {
@@ -7,7 +6,7 @@ function label(ui: UiState): [string, string] {
   const theme = themeOf(ui.theme);
   const { boss, work } = theme;
   const song = `♪ ${songTitle(theme, ui.track)}`;
-  if (ui.slacking) return ['サボり中！', ui.level >= LEVEL_DISCO ? song : `離すと${work}に戻る`];
+  if (ui.slacking) return ['サボり中！', ui.returns > 0 ? song : `離すと${work}に戻る`];
   if (ui.canSlack) return ['サボる', '押している間だけ'];
   if (ui.phase === 'READY') return ['よーい……', `${boss}が席を立つのを待て`];
   if (ui.phase === 'BOSS_AWAY') return ['もうすぐ……', `ドアが閉まるまで${work}`];

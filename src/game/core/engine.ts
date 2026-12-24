@@ -28,6 +28,7 @@ export class GameEngine {
       player: 'WORKING',
       score: createScore(),
       gauge: createGauge(cfg.gauge),
+      returns: 0,
       over: null,
     };
   }
@@ -80,8 +81,8 @@ export class GameEngine {
   }
 
   private tickPlayer(dt: number): void {
-    const { player, gauge, score } = this.state;
-    if (player === 'WORKING') return drainGauge(gauge, this.cfg.gauge, score.level, dt);
+    const { player, gauge, score, returns } = this.state;
+    if (player === 'WORKING') return drainGauge(gauge, this.cfg.gauge, score.level, returns, dt);
     recoverGauge(gauge, this.cfg.gauge, dt);
     this.gain(pointsPerSec(score.level, this.cfg) * dt);
   }
@@ -116,8 +117,9 @@ export class GameEngine {
     this.enter(phase, duration);
     // 見つかる判定は、ドアが開いたこの一度だけ
     if (phase !== 'BOSS_ENTERING') return;
-    if (this.state.player === 'SLACKING') this.finish('caught');
-    else this.rewardDodge();
+    if (this.state.player === 'SLACKING') return this.finish('caught');
+    this.state.returns++;
+    this.rewardDodge();
   }
 
   private enter(phase: BossPhase, duration: number): void {

@@ -1,5 +1,5 @@
 import type { Session, UiState } from '../app/session';
-import { levelName, themeOf } from '../config/themes';
+import { moodName, themeOf } from '../config/themes';
 import { nextTitle, titleOf } from '../config/titles';
 import { ending } from './ending';
 import { RankingEntry } from './RankingEntry';
@@ -16,7 +16,7 @@ export function ResultPanel({ session, ui, onRanking }: { session: Session; ui: 
         <h2>{ending(ui)}</h2>
         <dl>
           <div className="final"><dt>今回のサボり</dt><dd data-testid="final">{ui.score.toLocaleString()}</dd></div>
-          <div><dt>到達レベル</dt><dd>Lv.{ui.level} {levelName(theme, ui.level)}</dd></div>
+          <div><dt>到達レベル</dt><dd>Lv.{ui.level} {moodName(theme, ui.returns)}</dd></div>
           <div><dt>自己ベスト</dt><dd>{ui.best.toLocaleString()}{ui.newBest && <em>更新！</em>}</dd></div>
         </dl>
         {next && <p className="next">「{next.name}」まで あと {(next.minScore - ui.score).toLocaleString()}点</p>}

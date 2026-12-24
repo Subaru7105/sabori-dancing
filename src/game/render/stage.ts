@@ -1,48 +1,25 @@
 /** 舞台の進行。StageView と時計から、毎フレームすべての姿勢と位置を決める */
 import Phaser from 'phaser';
-import { BALANCE, DASH_TIME, LEVEL_CHAOS, LEVEL_CLUB, LEVEL_DISCO } from '../../config/balance';
+import { CREW_CHAOS, CREW_DISCO, CREW_MAX, DASH_TIME } from '../../config/balance';
 import type { ThemeId } from '../../config/themes';
 import type { CreateStage, StageCue, StageSource, StageView } from '../contracts';
 import { castSheet, SHEET_COLS, warmCast } from './castSheets';
 import * as fx from './effects';
 import * as fur from './furniture';
-import { iso, PLAYER_SEAT, ROOM, STAGE_HEIGHT, STAGE_WIDTH } from './layout';
+import { iso, ROOM, STAGE_HEIGHT, STAGE_WIDTH } from './layout';
 import { drawPerson, FOOT_X, FOOT_Y, FRAME_H, FRAME_W } from './people';
 import { hash, packFrames, span } from './pixel';
 import type { Px } from './pixel';
 import { AMPS, BOSS_FRAMES, BOSS_POSES, DANCE_STEPS, DASH, WORK } from './poses';
 import * as room from './room';
-import { SETS, type StageSet } from './sets';
+import { SETS, type P3, type StageSet } from './sets';
 
 type Img = Phaser.GameObjects.Image;
-type P3 = readonly [x: number, y: number, z: number];
 
-interface Seat {
-  x: number;
-  y: number;
-  /** 机の奥側に座り、顔が見える席 */
-  rear: boolean;
-  /** 初めて踊り出すまでの秒数。性格の差になる */
-  delay: number;
-  /** 動きの大きさの加減 */
-  zeal: number;
-  aisle: P3;
-  /** レベル6での持ち場 */
-  club?: P3;
-}
-
-/** CAST と同じ順。1番以降は主人公に近い順で、この順に踊りに加わる */
-const SEATS: readonly Seat[] = [
-  { ...PLAYER_SEAT, rear: true, delay: 0, zeal: 0, aisle: [6.6, 7.1, 0] },
-  { x: 4, y: 8, rear: true, delay: 0.1, zeal: 1, aisle: [3.2, 7.3, 0] },
-  { x: 6, y: 6, rear: false, delay: 0.25, zeal: 0, aisle: [7.7, 5.7, 0] },
-  { x: 4, y: 6, rear: false, delay: 0.6, zeal: -1, aisle: [2.1, 5.5, 0] },
-  { x: 6, y: 10.8, rear: false, delay: 0.35, zeal: 2, aisle: [7.9, 9.8, 0], club: [10.4, 7.2, 12] },
-  { x: 4, y: 10.8, rear: false, delay: 0.45, zeal: 0, aisle: [3.0, 11.4, 0] },
-  { x: 6, y: 3.2, rear: true, delay: 0.15, zeal: 1, aisle: [7.7, 3.1, 0] },
-  { x: 4, y: 3.2, rear: true, delay: 0.6, zeal: 0, aisle: [4.7, 2.7, 0], club: [2.5, 0.8, 7] },
-];
-
+/** 主人公を含めた、踊っている人数の節目 */
+const CHAOS = CREW_CHAOS + 1;
+const DISCO = CREW_DISCO + 1;
+const CLUB = CREW_MAX + 1;
 const PARTY = [0xff4f9a, 0x4fd8ff, 0xffd23e, 0x7dff8a, 0xa57bff, 0xff8a3e];
 const BOSS_SEAT = { x: 2.5, y: 0.75 };
 const GATE = 8.8;
@@ -125,7 +102,7 @@ class Office extends Phaser.Scene {
   private wasSlacking = false;
   private wasDisco = false;
   private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private readonly people: Dancer[] = SEATS.map((s) => ({ joinAt: Infinity, joined: false, x: s.x, y: s.y, z: 0, from: [s.x, s.y, 0], dashAt: -9 }));
+  private readonly people: Dancer[];
   private unsubscribe = () => {};
 
   /** 室内灯の影響を受けるもの */
@@ -156,6 +133,7 @@ class Office extends Phaser.Scene {
   constructor(private readonly source: StageSource, private readonly theme: ThemeId) {
     super('office');
     this.set = SETS[theme];
+    this.people = this.set.seats.map((s) => ({ joinAt: Infinity, joined: false, x: s.x, y: s.y, z: 0, from: [s.x, s.y, 0], dashAt: -9 }));
   }
 
   /** 絵を登録する。複数渡すとコマになる */
@@ -195,9 +173,9 @@ class Office extends Phaser.Scene {
     this.bake('corridor', room.corridor(false), room.corridor(true));
     this.bake('walls', this.set.walls());
     this.bake('floor', this.set.floor());
-    this.bake('leaf', ...Array.from({ length: room.DOOR_FRAMES }, (_, i) => room.doorLeaf(i)));
+    this.bake('leaf', ...Array.from({ length: room.DOOR_FRAMES }, (_, i) => this.set.doorLeaf(i)));
     this.bake('glass', ...Array.from({ length: room.GLASS_FRAMES }, (_, i) => room.glass(i)));
-    this.bake('knob', room.knob(false), room.knob(true));
+    this.bake('knob', this.set.knob(false), this.set.knob(true));
     this.bake('spill', room.doorSpill(false));
     this.bake('openSpill', room.doorSpill(true));
     this.bake('feet', room.bossShadow(false));
@@ -210,7 +188,7 @@ class Office extends Phaser.Scene {
     this.bake('bossChair', this.set.bossChair());
     this.lit.push(this.put('bossChair', 28, 1.875, 0.125));
 
-    SEATS.forEach((s, i) => {
+    this.set.seats.forEach((s, i) => {
       const dy = s.rear ? s.y + 0.375 : s.y - 1.375;
       this.bake(`desk${i}`, this.set.desk(i, s.rear));
       this.place(`desk${i}`, s.x - 1, dy, 2, 1);
@@ -220,34 +198,23 @@ class Office extends Phaser.Scene {
     this.lit.push(...this.monitors);
 
     this.bake('chair', ...[0, 1, 2, 3].map((d) => this.set.chair(d)));
-    SEATS.forEach((s) => this.chairs.push(this.put('chair', (s.x + s.y) * 10 + (s.rear ? -1 : 1), s.x - 0.5, s.y - 0.5)));
+    this.set.seats.forEach((s) => this.chairs.push(this.put('chair', (s.x + s.y) * 10 + (s.rear ? -1 : 1), s.x - 0.5, s.y - 0.5)));
     this.lit.push(...this.chairs);
 
-    this.bake('shelf', this.set.shelf());
-    this.place('shelf', 0.125, 2.75, 0.5, 1.75);
+    for (const f of this.set.fixtures) {
+      this.bake(f.key, f.draw());
+      for (const [x, y] of f.at) this.place(f.key, x, y, f.w, f.d);
+    }
     this.bake('copier', this.set.copier(false), this.set.copier(true));
     const copier = this.place('copier', 0.125, 4.875, 1, 1.25);
     this.bake('cooler', ...[0, 1, 2, 3].map((b) => this.set.cooler(b)));
     const cooler = this.place('cooler', 0.125, 6.5, 0.625, 0.625);
-    this.bake('sofa', this.set.sofa());
-    this.place('sofa', 0.125, 7.375, 1, 2.25);
     this.bake('vending', ...[0, 1, 2, 3].map((n) => this.set.vending(n)));
     const vending = this.place('vending', 10.75, 0.125, 1.25, 0.875);
-    this.bake('reception', this.set.reception());
-    this.place('reception', 10.5, 1.75, 1.25, 2);
-    this.bake('table', fur.meetingTable());
-    this.place('table', 9.375, 6.375, 1.5, 2);
-    [0, 1, 2, 3].forEach((d) => this.bake(`stool${d}`, fur.stool(d)));
-    for (const [d, x, y] of [[3, 8.625, 6.5], [3, 8.625, 7.5], [1, 10.875, 6.5], [1, 10.875, 7.5], [0, 9.75, 5.625], [2, 9.75, 8.375]] as const) this.place(`stool${d}`, x, y, 0.75, 0.75);
-    this.bake('boxes', this.set.boxes());
-    this.place('boxes', 9.25, 10.625, 1, 0.875);
-    this.bake('trash', fur.trash());
-    this.place('trash', 7.5, 4.3, 0, 0);
-    this.place('trash', 2.5, 9.0, 0, 0);
     for (const k of [0, 1, 2]) this.bake(`plant${k}`, ...[0, 1, -1].map((s) => fur.plant(k).sheared((h) => (h > 9 ? s * ((h - 9) / 40) ** 1.2 * 8 : 0))));
-    for (const [k, x, y] of [[1, 0.65, 0.65], [2, 5.9, 0.45], [0, 0.7, 10.2], [2, 11.5, 5.0], [0, 11.3, 10.0], [1, 11.1, 11.4]] as const) this.plants.push(this.place(`plant${k}`, x, y, 0, 0));
+    for (const [k, x, y] of this.set.plants) this.plants.push(this.place(`plant${k}`, x, y, 0, 0));
     this.bake('speaker', fur.speaker(0), fur.speaker(1));
-    for (const [x, y] of [[4.5, 0.125], [0.75, 1.5], [7.9, 11.0], [1.0, 11.0]] as const) this.speakers.push(this.put('speaker', (x + y + 0.9) * 10, x, y));
+    for (const [x, y] of this.set.speakers) this.speakers.push(this.put('speaker', (x + y + 0.9) * 10, x, y));
     this.bake('deck', ...[0, 1, 2, 3].map((n) => fur.djDeck(n)));
 
     this.bake('marker', fx.marker());
@@ -291,8 +258,8 @@ class Office extends Phaser.Scene {
   }
 
   private bakePeople(): void {
-    SEATS.forEach((seat, i) => {
-      const { canvas, count } = castSheet(this.theme, i, seat.rear);
+    this.set.seats.forEach((_, i) => {
+      const { canvas, count } = castSheet(this.theme, i);
       this.register(`p${i}`, canvas, count, { w: FRAME_W, h: FRAME_H, ox: FOOT_X, oy: FOOT_Y });
       this.shadows.push(this.put('shade', -30).setTint(0x3a1838).setAlpha(0.26));
       this.bodies.push(this.put(`p${i}`, 0));
@@ -340,11 +307,11 @@ class Office extends Phaser.Scene {
     const dt = v.paused ? 0 : Math.min(delta, 100) / 1000;
     this.clock += dt;
     this.beat += (dt * v.bpm) / 60;
-    const party = v.slacking && v.boss !== 'caught' && !v.collapsed ? v.level : 0;
+    const party = v.slacking && v.boss !== 'caught' && !v.collapsed ? v.party : 0;
     if (this.wasSlacking && !party) this.snapAt = this.clock;
     this.wasSlacking = party > 0;
-    if (party >= LEVEL_DISCO && !this.wasDisco) this.discoAt = this.clock;
-    this.wasDisco = party >= LEVEL_DISCO;
+    if (party >= DISCO && !this.wasDisco) this.discoAt = this.clock;
+    this.wasDisco = party >= DISCO;
 
     this.updateLight(v, party);
     this.updateBoss(v);
@@ -353,13 +320,13 @@ class Office extends Phaser.Scene {
     this.updateFurniture(party);
     this.updateDisco(party);
     this.updateMarks(v, party);
-    if (this.clock > 0.5) warmCast(SEATS.map((s) => s.rear), WARM_BUDGET);
+    if (this.clock > 0.5) warmCast(WARM_BUDGET);
   }
 
   private updateLight(v: StageView, party: number): void {
-    const c = party >= LEVEL_CLUB ? 0x8570c0 : party >= LEVEL_DISCO ? 0xd3bfe4 : v.boss === 'caught' ? 0xd9bccb : v.collapsed ? 0xd6d0e6 : FULL;
+    const c = party >= CLUB ? 0x8570c0 : party >= DISCO ? 0xd3bfe4 : v.boss === 'caught' ? 0xd9bccb : v.collapsed ? 0xd6d0e6 : FULL;
     for (const o of this.lit) if (o.tintTopLeft !== c) o.setTint(c);
-    const p = party >= LEVEL_CLUB ? 0xe4d8ff : FULL;
+    const p = party >= CLUB ? 0xe4d8ff : FULL;
     for (const o of this.bodies) if (o.tintTopLeft !== p) o.setTint(p);
   }
 
@@ -404,15 +371,15 @@ class Office extends Phaser.Scene {
     return r < 0.86 ? WORK.think : r < 0.93 ? WORK.sip : WORK.look;
   }
 
-  private spot(i: number, level: number): P3 {
-    const s = SEATS[i]!;
-    if (level >= LEVEL_CLUB && s.club) return s.club;
-    return level >= 3 ? s.aisle : [s.x, s.y, 0];
+  private spot(i: number, party: number): P3 {
+    const s = this.set.seats[i]!;
+    if (party >= CLUB && s.club) return s.club;
+    return party >= 3 ? s.aisle : [s.x, s.y, 0];
   }
 
   /** 席へ戻る途中なら動かして true を返す。中断しても続きから踊れるよう、現在地は d に残す */
   private dash(i: number, d: Dancer, img: Img, shade: Img): boolean {
-    const seat = SEATS[i]!;
+    const seat = this.set.seats[i]!;
     // 一斉には着かず、わずかにばらける
     const t = (this.clock - d.dashAt) / (DASH_TIME * (0.8 + ((i * 3) % 8) * 0.04));
     if (t < 0 || t >= 1) return false;
@@ -444,28 +411,27 @@ class Office extends Phaser.Scene {
   }
 
   private updatePeople(v: StageView, party: number, dt: number): void {
-    const dancers = party ? BALANCE.levels[Math.min(party, BALANCE.levels.length) - 1]!.dancers : 0;
     const beats = this.beat;
     this.people.forEach((d, i) => {
-      const seat = SEATS[i]!;
+      const seat = this.set.seats[i]!;
       const img = this.bodies[i]!;
       const shade = this.shadows[i]!;
       const caught = i === 0 && v.boss === 'caught';
       img.setFlipX(false);
       this.echoes[i]!.forEach((o) => o.setVisible(false));
       this.dusts[i]!.setVisible(false);
-      if (v.level <= 1 && !party) d.joined = false;
+      if (v.party <= 1 && !party) d.joined = false;
       if (!party && !caught && d.joinAt <= this.clock) {
         d.from = [d.x, d.y, d.z];
         d.dashAt = this.clock;
       }
-      if (!party || i > dancers) d.joinAt = Infinity;
+      if (!party || i >= party) d.joinAt = Infinity;
       else if (d.joinAt === Infinity) {
         d.joinAt = this.clock + (d.joined ? seat.delay * 0.12 : seat.delay);
         d.joined = true;
       }
       if (caught) {
-        [d.x, d.y, d.z] = this.spot(0, v.level);
+        [d.x, d.y, d.z] = this.spot(0, v.party);
         img.setFrame(STILL_AT + (Math.floor(this.clock * 12) % 2));
       } else if (this.clock >= d.joinAt) {
         const [x, y, z] = this.spot(i, party);
@@ -474,7 +440,7 @@ class Office extends Phaser.Scene {
         d.y += (y - d.y) * k;
         d.z += (z - d.z) * k;
         const hop = Math.min(9, Math.hypot(x - d.x, y - d.y) * 7);
-        const grow = party >= LEVEL_DISCO ? 2 : party >= 3 || (i === 0 && party === 2) ? 1 : 0;
+        const grow = party >= DISCO ? 2 : party >= 3 || (i === 0 && party === 2) ? 1 : 0;
         const amp = Math.max(0, Math.min(2, grow + seat.zeal));
         const phase = (beats / 4 + ((i * 3) % 4) / 4 + hash(i * 5.3) * 0.045) % 1;
         img.setFrame(DANCE_AT + amp * DANCE_STEPS + Math.floor(phase * DANCE_STEPS));
@@ -491,21 +457,21 @@ class Office extends Phaser.Scene {
       // 着席の勢いで、ほんの一瞬だけ沈む
       const land = this.clock - this.snapAt - DASH_TIME;
       const dip = !caught && land > 0 && land < 0.12 ? 1 : 0;
-      this.at(img, d.x, d.y, d.z + (caught ? 0 : 2) - dip).setDepth((d.x + d.y) * 10 + (i === 0 && v.collapsed ? 30 : 0));
+      this.at(img, d.x, d.y, d.z + (caught ? 0 : 2) - dip).setDepth((d.x + d.y) * 10 + (i === 0 && v.collapsed && seat.rear ? 30 : 0));
       this.at(shade, d.x, d.y).setVisible(caught).setDepth(-30);
     });
   }
 
   private updateFurniture(party: number): void {
     const t = this.clock;
-    const chaos = party >= LEVEL_CHAOS;
+    const chaos = party >= CHAOS;
     const { beat } = this;
     this.chairs.forEach((c, i) => {
       const away = this.people[i]!.joinAt <= t;
-      c.setFrame(((SEATS[i]!.rear ? 0 : 2) + (chaos && away ? Math.floor(t * 9 + i) : 0)) % 4);
+      c.setFrame(((this.set.seats[i]!.rear ? 0 : 2) + (chaos && away ? Math.floor(t * 9 + i) : 0)) % 4);
     });
     this.monitors.forEach((m, i) => {
-      if (SEATS[i]!.rear) return;
+      if (this.set.seats[i]!.rear) return;
       const on = this.people[i]!.joinAt <= t;
       m.setFrame(on ? fur.SCREEN_WORK + (Math.floor(beat * (this.calm ? 0.5 : 1)) + i) % fur.SCREEN_PARTY : Math.floor(t * 0.7 + i * 1.3) % fur.SCREEN_WORK);
     });
@@ -526,9 +492,9 @@ class Office extends Phaser.Scene {
     this.at(can, 11.3 - k * 0.6, 1 + k * 1.8, 8 + Math.sin(k * Math.PI) * 20 - k * 6).setVisible(chaos).setDepth((12.3 + k * 1.2) * 10).setAngle(Math.floor(k * 8) * 90);
     const b = (t * 0.35) % 1;
     cooler.setFrame(chaos ? Math.floor(t * 8) % 4 : b < 0.16 ? 1 + Math.floor(b * 18.7) : 0);
-    const sway = party >= LEVEL_DISCO ? [1, 0, 2, 0] : [0, 0, 0, 0];
+    const sway = party >= DISCO ? [1, 0, 2, 0] : [0, 0, 0, 0];
     this.plants.forEach((p, i) => p.setFrame(sway[Math.floor(beat * 2 + i) % 4]!));
-    const club = party >= LEVEL_CLUB;
+    const club = party >= CLUB;
     this.speakers.forEach((s) => s.setVisible(club).setFrame(beat % 1 < 0.3 ? 1 : 0));
     deck.setVisible(club).setFrame(Math.floor(beat * 2) % 4);
   }
@@ -536,8 +502,8 @@ class Office extends Phaser.Scene {
   private updateDisco(party: number): void {
     const t = this.clock;
     const { beat } = this;
-    const disco = party >= LEVEL_DISCO;
-    const club = party >= LEVEL_CLUB;
+    const disco = party >= DISCO;
+    const club = party >= CLUB;
     const { ball } = this.s;
 
     // 上から落ちてきて、紐の長さで弾む
@@ -651,8 +617,9 @@ class Office extends Phaser.Scene {
 
     // 何事もなかった顔で、メガネだけが光る
     const g = t - this.snapAt - DASH_TIME;
-    const clerk = iso(SEATS[6]!.x, SEATS[6]!.y, 25);
-    glint.setVisible(!party && g > 0.04 && g < 0.26).setPosition(Math.round(clerk.x - 5), Math.round(clerk.y));
+    const seat = this.set.seats[6]!;
+    const clerk = iso(seat.x, seat.y, 25);
+    glint.setVisible(seat.rear && !party && g > 0.04 && g < 0.26).setPosition(Math.round(clerk.x - 5), Math.round(clerk.y));
   }
 }
 

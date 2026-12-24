@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE } from '../../../src/config/balance';
+import { BALANCE, CREW_MAX } from '../../../src/config/balance';
 import { minScoreOf } from '../../../src/game/systems/score';
 import { longAway, setup } from './helpers';
 
@@ -33,7 +33,7 @@ describe('ゲージ', () => {
     expect(s.gauge.value).toBeCloseTo(start - 2, 3);
   });
 
-  it.each([[1, 1], [2, 1.35], [11, 4.5]])('Lv.%s の仕事中は1秒に %s 減る', (level, perSec) => {
+  it.each([[1, 1], [2, 1.17], [11, 2.7]])('Lv.%s の仕事中は1秒に %s 減る', (level, perSec) => {
     const { g, s, toAway } = setup(undefined, longAway);
     toAway();
     s.score.level = level;
@@ -41,6 +41,19 @@ describe('ゲージ', () => {
     const start = s.gauge.value;
     g.update(5);
     expect(start - s.gauge.value).toBeCloseTo(perSec * 5, 3);
+  });
+
+  it('全員がそろったあとは、上司が戻るごとに疲れが速くなる', () => {
+    const drained = (returns: number) => {
+      const { g, s, toAway } = setup(undefined, longAway);
+      toAway();
+      s.returns = returns;
+      const start = s.gauge.value;
+      g.update(1);
+      return start - s.gauge.value;
+    };
+    expect(drained(CREW_MAX)).toBeCloseTo(1, 3);
+    expect(drained(CREW_MAX + 2)).toBeCloseTo(21, 3);
   });
 
   it('仕事中は slackTime が 0 のまま', () => {

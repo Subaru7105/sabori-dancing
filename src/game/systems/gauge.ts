@@ -1,4 +1,4 @@
-import type { Balance } from '../../config/balance';
+import { CREW_MAX, type Balance } from '../../config/balance';
 import type { GaugeState, SlackingLevel } from '../core/types';
 
 type GaugeConfig = Balance['gauge'];
@@ -7,8 +7,9 @@ export function createGauge(cfg: GaugeConfig): GaugeState {
   return { value: cfg.max, max: cfg.max, slackTime: 0 };
 }
 
-export function drainGauge(gauge: GaugeState, cfg: GaugeConfig, level: SlackingLevel, dt: number): void {
-  const perSec = cfg.workDrainPerSec + cfg.workDrainPerLevel * (level - 1);
+export function drainGauge(gauge: GaugeState, cfg: GaugeConfig, level: SlackingLevel, returns: number, dt: number): void {
+  const encore = Math.max(0, returns - CREW_MAX);
+  const perSec = cfg.workDrainPerSec + cfg.workDrainPerLevel * (level - 1) + cfg.encoreDrainPerReturn * encore;
   gauge.value = Math.max(0, gauge.value - perSec * dt);
 }
 

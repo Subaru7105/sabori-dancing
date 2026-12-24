@@ -15,7 +15,7 @@
 - **描画** は `StageView` から姿勢と位置を毎フレーム計算する。描画側に独自の進行状態を持たせないので、一時停止しても仕事に戻ってもずれない。`StageCue` は一瞬の演出だけに使う。
 - **音** はすべて合成で、音声ファイルを持たない。
 - ドット絵もコードで生成し、社員、家具、背景を個別のテクスチャとして扱う。
-- **舞台**（オフィス、教室）は `sets.ts` が絵を、`themes.ts` が言葉を差し替える。`npm run dev` 中は `/src/game/render/preview.html?theme=classroom` で絵だけを眺められる。
+- **舞台**（オフィス、教室）は `sets.ts` が絵と席や家具の配置を、`themes.ts` が言葉を差し替える。`npm run dev` 中は `/src/game/render/preview.html?theme=classroom` で絵だけを眺められる。
 - **廊下の小窓**は Phaser を使わず、同じ `StageView` から `hallway.ts` が別の小さなキャンバスに描く。
 - 日本語の文字はドット絵の解像度では潰れるため、キャンバスの上にHTMLとして重ねる。
 
@@ -40,4 +40,4 @@ Xのカード画像 `public/ogp.png` は、Vercel が渡す `VERCEL_PROJECT_PROD
 
 開発サーバーでだけ `window.__session` に Session を公開する。ブラウザテストはこれで時間を進める。本番ビルドには含まれない。
 
-描画だけを確かめるときは `/src/game/render/preview.html?slacking=1&level=6` を開く。
+描画だけを確かめるときは `/src/game/render/preview.html?slacking=1&party=8` を開く。

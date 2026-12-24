@@ -45,6 +45,8 @@ export interface GameState {
   player: PlayerMode;
   score: ScoreState;
   gauge: GaugeState;
+  /** 見つからずに、上司が戻ってきた回数。一緒に踊る人数を決める */
+  returns: number;
   over: GameOverReason | null;
 }
 

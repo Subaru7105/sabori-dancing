@@ -1,4 +1,4 @@
-/** 開発用。?boss=&progress=&slacking=&level=&closeness=&atDoor=&collapsed=&theme= で状態を固定して眺める。?sheet=1 は人物の一覧 */
+/** 開発用。?boss=&progress=&slacking=&party=&closeness=&atDoor=&collapsed=&theme= で状態を固定して眺める。?sheet=1 は人物の一覧 */
 import type { StageCue, StageSource, StageView } from '../contracts';
 import { drawPerson } from './people';
 import { packFrames } from './pixel';
@@ -32,7 +32,7 @@ if (q.has('sheet')) {
     boss: (q.get('boss') ?? 'out') as StageView['boss'],
     progress: Number(q.get('progress') ?? 0),
     slacking: q.get('slacking') === '1',
-    level: Number(q.get('level') ?? 1),
+    party: Number(q.get('party') ?? 1),
     closeness: q.has('closeness') ? Number(q.get('closeness')) : null,
     atDoor: q.get('atDoor') === '1',
     collapsed: q.get('collapsed') === '1',

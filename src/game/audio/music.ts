@@ -1,6 +1,4 @@
-import { LEVEL_CLUB } from '../../config/balance';
 import { trackOf, type TrackId } from '../../config/tracks';
-import type { SlackingLevel } from '../core/types';
 import { SCORES, type Score } from './scores';
 import { Synth } from './synth';
 
@@ -21,7 +19,7 @@ export class Music {
   private paused = false;
   private step = 0;
   private nextAt = 0;
-  private level: SlackingLevel = 0;
+  private full = false;
   private score: Score = SCORES.disco;
   private stepTime = stepTimeOf('disco');
 
@@ -36,11 +34,12 @@ export class Music {
     this.stepTime = stepTimeOf(id);
     if (!this.playing) return;
     this.stop();
-    this.start(this.level);
+    this.start(this.full);
   }
 
-  start(level: SlackingLevel) {
-    this.level = level;
+  /** full: 全員そろったときの、音を足した編曲 */
+  start(full: boolean) {
+    this.full = full;
     if (this.playing) return;
     this.playing = true;
     this.step = 0;
@@ -89,7 +88,6 @@ export class Music {
   private play(step: number, at: number) {
     const bar = step >> 4;
     const s = step & 15;
-    const club = this.level >= LEVEL_CLUB;
     const { synth, score } = this;
 
     if (score.kick.includes(s)) synth.tone({ at, type: 'sine', freq: [150, 45], dur: 0.2, vol: 0.5 });
@@ -109,7 +107,7 @@ export class Music {
     }
     const lead = score.lead[bar][s];
     if (lead) synth.tone({ at, type: score.leadWave, freq: midi(lead), cutoff: 4000, dur: 0.24, vol: 0.16 });
-    if (!club) return;
+    if (!this.full) return;
 
     synth.noise({ at, type: 'highpass', freq: 9500, dur: 0.03, vol: 0.1 });
     if (lead) synth.tone({ at, type: 'triangle', freq: midi(lead + 12), dur: 0.26, vol: 0.12 });

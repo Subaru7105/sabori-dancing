@@ -1,5 +1,5 @@
 import type { Session, UiState } from '../app/session';
-import { levelName, themeOf } from '../config/themes';
+import { moodName, themeOf } from '../config/themes';
 import { Hallway } from './Hallway';
 
 export function Hud({ session, ui }: { session: Session; ui: UiState }) {
@@ -16,9 +16,9 @@ export function Hud({ session, ui }: { session: Session; ui: UiState }) {
           <div className="bar-fill" style={{ width: `${ui.gauge}%` }} />
         </div>
       </div>
-      <div className="hud-level" key={ui.level} data-testid="level">
+      <div className="hud-level" key={`${ui.level}/${ui.returns}`} data-testid="level">
         <span className="label">Lv.{ui.level}</span>
-        <span>{levelName(themeOf(ui.theme), ui.level)}</span>
+        <span>{moodName(themeOf(ui.theme), ui.returns)}</span>
       </div>
       <Hallway session={session} theme={ui.theme} />
       {ui.screen === 'playing' && !ui.over && (

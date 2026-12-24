@@ -21,12 +21,15 @@ export function App({ session }: { session: Session }) {
   const playing = ui.screen === 'playing' && !ui.paused;
   const hold = useHoldInput(session, playing);
 
-  const swipe = useSwipe((to) => session.moveTheme(to === 'left' ? 1 : -1));
+  const swipe = useSwipe({
+    onSwipe: (to) => session.moveTheme(to === 'left' ? 1 : -1),
+    onTap: () => session.toggleTitle(),
+  });
   const title = ui.screen === 'title';
 
   // 操作の受け口はどちらか一方だけにする
   return (
-    <main className="app" data-screen={ui.screen} {...(title ? swipe : hold)} onClick={() => session.playTitle()}>
+    <main className="app" data-screen={ui.screen} {...(title ? swipe : hold)}>
       <header className="top">
         {title ? <TitleHead boss={themeOf(ui.theme).boss} /> : <Hud session={session} ui={ui} />}
       </header>

@@ -157,6 +157,11 @@ export const SLUMP: readonly Pose[] = [0, 1].map((i) => ({
   hip: [1, -8], sh: [-5, -4 - i], head: [-4, 1], l: [-7, 4], r: [-9, 6], re: [2, 6], legs: false, face: 'blink',
 }));
 
+/** 背中向きの席での突っ伏し */
+export const SLUMP_BACK: readonly Pose[] = [0, 1].map((i) => ({
+  back: true, hip: [-1, -8], sh: [4, -5 - i], head: [4, 0], l: [9, 3], r: [6, 3], legs: false,
+}));
+
 const walk = (back: boolean): Pose[] =>
   Array.from({ length: 8 }, (_, i) => {
     const s = sin(i / 8);

@@ -32,7 +32,7 @@ const callEverything = () => {
   audio.setVolumes({ sfx: 1, bgm: 1 });
   audio.suspend();
   audio.resume();
-  audio.startMusic(6);
+  audio.startMusic(1);
   audio.setDucked(true);
   audio.footstep(0.3);
   SOUNDS.forEach(trigger);
@@ -60,7 +60,7 @@ describe('unlock() の前と、音を出せない環境', () => {
     audio.doorOpen();
     expect(ctx.live().length).toBeGreaterThan(0);
     expect(loudestAhead()).toBe(0);
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     expect(loudestAhead()).toBeGreaterThan(0);
   });
 
@@ -113,17 +113,17 @@ describe('音量', () => {
     audio.setVolumes({ sfx: 0, bgm: 1 });
     audio.footstep(1);
     expect(loudestAhead()).toBe(0);
-    audio.startMusic(6);
+    audio.startMusic(1);
     expect(loudestAhead()).toBeGreaterThan(0);
     audio.setVolumes({ sfx: 1, bgm: 0 });
     audio.stopMusic();
     play(1);
-    audio.startMusic(6);
+    audio.startMusic(1);
     expect(loudestAhead()).toBe(0);
   });
 
   it('音量は連続的に効く', () => {
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     const full = loudestAhead();
     audio.setVolumes({ sfx: 1, bgm: 0.25 });
     expect(loudestAhead()).toBeCloseTo(full * 0.25, 5);
@@ -146,12 +146,12 @@ describe('足音の間のBGM', () => {
   beforeEach(() => audio.unlock());
 
   it('下がり、曲をかけ直しても下がったままで、解除すると戻る', () => {
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     const normal = loudestAhead();
     audio.setDucked(true);
     play(0.1);
     audio.stopMusic();
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     const ducked = loudestAhead();
     expect(ducked).toBeGreaterThan(0);
     expect(ducked).toBeLessThan(normal * 0.3);
@@ -159,12 +159,12 @@ describe('足音の間のBGM', () => {
     audio.stopMusic();
     audio.setDucked(false);
     play(2);
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     expect(loudestAhead()).toBeCloseTo(normal, 2);
   });
 
   it('最初の一歩は、BGMが下がりきってから鳴る', () => {
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     play(0.5);
     const before = ctx.sources.length;
     audio.setDucked(true);
@@ -183,7 +183,7 @@ describe('BGMの開始と停止', () => {
   beforeEach(() => audio.unlock());
 
   it('stopMusicで、予約済みの音とサボり中の効果音もすぐ消える', () => {
-    audio.startMusic(6);
+    audio.startMusic(1);
     play(1);
     audio.mirrorBall();
     audio.levelUp();
@@ -196,13 +196,13 @@ describe('BGMの開始と停止', () => {
   });
 
   it('stopMusicの直後のスンッは消えず、BGMもすぐ再開できる', () => {
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     play(0.5);
     audio.stopMusic();
     audio.sun();
     expect(loudestAhead(0.01)).toBeGreaterThan(0);
     play(0.3);
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     play(0.05);
     expect(loudest()).toBeGreaterThan(0);
   });
@@ -218,15 +218,15 @@ describe('BGMの開始と停止', () => {
       audio.stopMusic();
       return ctx.sources.length - from;
     };
-    const disco = voices(5, 1);
-    expect(voices(5, 5)).toBe(disco);
-    expect(voices(6, 1)).toBeGreaterThan(disco);
+    const disco = voices(0.8, 1);
+    expect(voices(0.8, 5)).toBe(disco);
+    expect(voices(1, 1)).toBeGreaterThan(disco);
   });
 
   it('高速に連打しても、ノードとタイマーが残らない', () => {
     const idle = ctx.connected.size;
     for (let i = 0; i < 200; i++) {
-      audio.startMusic(6);
+      audio.startMusic(1);
       audio.slackStart();
       if (i % 3 === 0) play(0.02);
       audio.stopMusic();
@@ -244,7 +244,7 @@ describe('一時停止と遅れたタイマー', () => {
   beforeEach(() => audio.unlock());
 
   it('一時停止中は音もタイマーも動かず、再開すると続きから鳴る', () => {
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     play(1);
     audio.suspend();
     const count = ctx.sources.length;
@@ -262,7 +262,7 @@ describe('一時停止と遅れたタイマー', () => {
   });
 
   it('一時停止中に止めたBGMは、再開しても鳴らない', () => {
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     audio.suspend();
     audio.stopMusic();
     audio.resume();
@@ -272,7 +272,7 @@ describe('一時停止と遅れたタイマー', () => {
   });
 
   it('タイマーが10秒遅れても、過ぎた音をまとめて鳴らさず、拍も保つ', () => {
-    audio.startMusic(5);
+    audio.startMusic(0.8);
     const origin = Math.min(...ctx.sources.map((s) => s.startAt));
     play(0.5);
     ctx.advance(10);
@@ -295,7 +295,7 @@ describe('選曲', () => {
 
   it.each(TRACKS.map((t) => t.id))('%s はレベル6でも途切れず鳴り、止めれば何も残らない', (id) => {
     audio.setTrack(id);
-    audio.startMusic(6);
+    audio.startMusic(1);
     play(3);
     expect(ctx.live().length).toBeGreaterThan(0);
     audio.stopMusic();
@@ -311,14 +311,14 @@ describe('選曲', () => {
   });
 
   it('再生中に変えても、前の曲の音が重ならない', () => {
-    audio.startMusic(6);
+    audio.startMusic(1);
     play(1);
     for (let i = 0; i < 11; i++) audio.setTrack(TRACKS[i % TRACKS.length].id);
     play(0.05);
     const switched = ctx.live().length;
     audio.stopMusic();
     play(0.1);
-    audio.startMusic(6);
+    audio.startMusic(1);
     play(0.05);
     expect(switched).toBe(ctx.live().length);
     audio.stopMusic();

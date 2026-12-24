@@ -30,21 +30,25 @@ describe('Session', () => {
     });
   });
 
-  it('Lv.5でミラーボールとBGMが始まり、離すと即座に止まる', () => {
+  it('上司が戻るたびに1人増え、BGMもだんだん大きくなり、離すと即座に止まる', () => {
     const { s, log, until } = setup();
     s.start();
-    until(() => s.getUi().canSlack);
-    s.engine!.state.score.points = 299;
-    s.engine!.state.score.level = 4;
-    s.press();
-    expect(log.some((l) => l.startsWith('startMusic'))).toBe(false);
-    until(() => s.getUi().level === 5);
-    expect(log).toContain('mirrorBall');
-    expect(log).toContain('startMusic:5');
-    log.length = 0;
-    s.release();
-    expect(log).toEqual(['stopMusic', 'sun']);
-    expect(s.view().slacking).toBe(false);
+    const seen = Array.from({ length: 9 }, () => {
+      until(() => s.getUi().canSlack);
+      s.engine!.state.gauge.value = 100;
+      log.length = 0;
+      s.press();
+      const music = log.find((l) => l.startsWith('startMusic'));
+      const row = { party: s.view().party, music: music ? Number(music.split(':')[1]) : 0, cheer: log.includes('mirrorBall') };
+      log.length = 0;
+      s.release();
+      expect(log).toEqual(['stopMusic', 'sun']);
+      until(() => !s.getUi().canSlack);
+      return row;
+    });
+    expect(seen.map((r) => r.party)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 8]);
+    expect(seen.map((r) => r.music)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 7].map((n) => n / 7));
+    expect(seen.map((r) => r.cheer)).toEqual([false, false, false, false, false, true, false, true, false]);
   });
 
   it('足音の間だけBGMを下げ、近づくほど大きい足音を鳴らす', () => {
@@ -59,18 +63,16 @@ describe('Session', () => {
     expect(log.indexOf('setDucked:false')).toBeLessThan(log.indexOf('doorOpen'));
   });
 
-  it('回避ボーナスでLv.5に届いても、仕事中にBGMは始まらない', () => {
+  it('神回避で上司が戻っても、仕事中にBGMは始まらない', () => {
     const { s, log, until } = setup();
     s.start();
     until(() => s.getUi().canSlack);
     s.press();
     until(() => s.view().atDoor);
     s.release();
-    s.engine!.state.score.points = 299;
-    s.engine!.state.score.level = 4;
     log.length = 0;
     until(() => s.getUi().phase === 'BOSS_ENTERING');
-    expect(s.getUi()).toMatchObject({ level: 5, slacking: false });
+    expect(s.getUi()).toMatchObject({ returns: 1, slacking: false });
     expect(log.some((l) => l.startsWith('dodge'))).toBe(true);
     expect(log.some((l) => l.startsWith('startMusic') || l === 'mirrorBall')).toBe(false);
   });
@@ -99,18 +101,23 @@ describe('Session', () => {
     expect(s.getUi().track).toBe('metal');
   });
 
-  it('タイトルでは操作するとBGMが流れ、出勤すると止まる', () => {
+  it('タイトルではタップで再生とミュートが切り替わり、出勤すると止まる', () => {
     const { s, log } = setup();
     expect(s.getUi().titleMusic).toBe(false);
-    s.playTitle();
-    expect(log.slice(-2)).toEqual(['unlock', 'startMusic:6']);
+    s.toggleTitle();
+    expect(log.slice(-2)).toEqual(['unlock', 'startMusic:1']);
     expect(s.getUi().titleMusic).toBe(true);
     expect(s.view().slacking).toBe(true);
+    s.toggleTitle();
+    expect(log.at(-1)).toBe('stopMusic');
+    expect(s.getUi().titleMusic).toBe(false);
+    s.toggleTitle();
+    expect(s.getUi().titleMusic).toBe(true);
     s.start();
     expect(s.getUi().titleMusic).toBe(false);
-    expect(log.lastIndexOf('stopMusic')).toBeGreaterThan(log.lastIndexOf('startMusic:6'));
+    expect(log.lastIndexOf('stopMusic')).toBeGreaterThan(log.lastIndexOf('startMusic:1'));
     log.length = 0;
-    s.playTitle();
+    s.toggleTitle();
     expect(log).toEqual([]);
   });
 
@@ -121,7 +128,13 @@ describe('Session', () => {
     s.pause();
     s.toTitle();
     expect(log.lastIndexOf('setDucked:false')).toBeGreaterThan(log.lastIndexOf('setDucked:true'));
-    expect(log.at(-1)).toBe('startMusic:6');
+    expect(log.at(-1)).toBe('startMusic:1');
+
+    // 自分で止めたなら、次に戻ってきても鳴らさない
+    s.toggleTitle();
+    s.start();
+    s.toTitle();
+    expect(s.getUi().titleMusic).toBe(false);
   });
 
   it('舞台はタイトルでだけ変えられ、端では止まり、次回も覚えている', () => {
@@ -145,7 +158,7 @@ describe('Session', () => {
     until(() => s.getUi().phase === 'BOSS_PRESENT');
     s.nextTrack();
     expect(s.getUi().track).toBe('disco');
-    Object.assign(s.engine!.state.score, { points: 300, level: 5 });
+    s.engine!.state.returns = 1;
     s.tick(0.01);
     const seen = [1, 2, 3, 4].map(() => (s.nextTrack(), s.getUi().track));
     expect(seen).toEqual(['ondo', 'samba', 'disco', 'ondo']);

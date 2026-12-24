@@ -3,8 +3,8 @@ import { DOOR, iso, ORIGIN_X, ORIGIN_Y, ROOM, STAGE_HEIGHT, STAGE_WIDTH, WALL_HE
 import { clamp01, dark, hash, INK, light, mix, Px } from './pixel';
 import type { Vec } from './pixel';
 
-const D0 = DOOR.x0;
-const D1 = 9.625;
+export const D0 = DOOR.x0;
+export const D1 = 9.625;
 const FRAME = 0xfdf3df;
 const WALL = 0xf0d8b0;
 const WALL_L = 0xe3c598;
@@ -145,15 +145,19 @@ export function clock(p: Px, rim: number): void {
   p.rect(tx, ty - 3, 1, 4, INK); p.rect(tx, ty, 3, 1, INK);
 }
 
+function exitSign(p: Px, ex: number, ey: number): void {
+  p.poly([[ex - 8, ey - 7], [ex + 8, ey + 1], [ex + 8, ey + 9], [ex - 8, ey + 1]], INK);
+  p.poly([[ex - 7, ey - 5], [ex + 7, ey + 2], [ex + 7, ey + 7], [ex - 7, ey]], 0x2fb56a);
+  p.rect(ex - 1, ey - 2, 2, 2, 0xffffff); p.line([ex - 3, ey + 1], [ex + 3, ey + 2], 0xffffff); p.line([ex - 1, ey + 2], [ex - 4, ey + 3], 0xffffff); p.line([ex + 1, ey + 2], [ex + 3, ey + 5], 0xffffff);
+}
+
 /** 出入口。枠と非常口の灯り。最後に描いて、全体の輪郭とドアの穴も仕上げる */
-export function doorway(p: Px): void {
+export function doorway(p: Px, sign: (p: Px, x: number, y: number) => void = exitSign): void {
   const right: Face = (a, b, z0, z1, c) => p.faceY(0, a, b, z0, z1, c);
   right(D0 - 0.25, D1 + 0.25, 0, DOOR.height + 4, dark(FRAME, 0.35));
   right(D0 - 0.25, D1 + 0.125, 0, DOOR.height + 4, FRAME);
   const [ex, ey] = p.at((D0 + D1) / 2, 0, DOOR.height + 11);
-  p.poly([[ex - 8, ey - 7], [ex + 8, ey + 1], [ex + 8, ey + 9], [ex - 8, ey + 1]], INK);
-  p.poly([[ex - 7, ey - 5], [ex + 7, ey + 2], [ex + 7, ey + 7], [ex - 7, ey]], 0x2fb56a);
-  p.rect(ex - 1, ey - 2, 2, 2, 0xffffff); p.line([ex - 3, ey + 1], [ex + 3, ey + 2], 0xffffff); p.line([ex - 1, ey + 2], [ex - 4, ey + 3], 0xffffff); p.line([ex + 1, ey + 2], [ex + 3, ey + 5], 0xffffff);
+  sign(p, ex, ey);
   p.outline();
   // ドアの穴。奥の廊下と、廊下に立つ上司が透けて見える
   p.poly([p.at(D0, 0, DOOR.height), p.at(D1, 0, DOOR.height), p.at(D1, 0, 0), p.at(D0, 0, 0)], -1);

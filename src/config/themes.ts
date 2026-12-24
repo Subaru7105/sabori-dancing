@@ -14,8 +14,8 @@ export interface Theme {
   rest: string;
   /** 体力が尽きたときの判子と一言 */
   exhausted: { stamp: string; text: string };
-  /** レベルの呼び名。最後の1つはそれ以降ずっと使う */
-  levels: readonly string[];
+  /** 盛り上がりの呼び名。上司が1回戻るごとに次へ進み、最後の1つはそれ以降ずっと使う */
+  moods: readonly string[];
   /** 舞台に合わせて言い換える曲名 */
   songs: Partial<Record<TrackId, string>>;
 }
@@ -25,17 +25,17 @@ export const THEMES: readonly Theme[] = [
   {
     id: 'office', place: 'オフィス', boss: '上司', work: '仕事', start: '出勤する', rest: '休憩中',
     exhausted: { stamp: '過労', text: '働きすぎて倒れてしまった……' },
-    levels: ['こっそり', 'つられ始め', 'ざわざわ', '職場崩壊', 'フィーバー', '社内フェス', '近所迷惑', '伝説の夜', 'もう戻れない'],
+    moods: ['こっそり', 'つられ始め', 'ざわざわ', '職場崩壊', 'フィーバー', '社内フェス', '近所迷惑', '伝説の夜', 'もう戻れない'],
     songs: {},
   },
   {
     id: 'classroom', place: '教室', boss: '先生', work: '自習', start: '登校する', rest: '休み時間',
     exhausted: { stamp: '知恵熱', text: '勉強しすぎて倒れてしまった……' },
-    levels: ['こっそり', 'つられ始め', 'ざわざわ', '学級崩壊', 'フィーバー', '文化祭', '近所迷惑', '伝説の世代', 'もう戻れない'],
+    moods: ['こっそり', 'つられ始め', 'ざわざわ', '学級崩壊', 'フィーバー', '文化祭', '近所迷惑', '伝説の世代', 'もう戻れない'],
     songs: { disco: '居残りディスコ', samba: '早退サンバ', euro: '下校時刻ユーロ', metal: '反省文メタル' },
   },
 ];
 
 export const themeOf = (id: ThemeId): Theme => THEMES.find((t) => t.id === id) ?? THEMES[0];
-export const levelName = (theme: Theme, level: number) => theme.levels[Math.min(level, theme.levels.length) - 1];
+export const moodName = (theme: Theme, returns: number) => theme.moods[Math.min(returns, theme.moods.length - 1)];
 export const songTitle = (theme: Theme, id: TrackId) => theme.songs[id] ?? trackOf(id).title;
