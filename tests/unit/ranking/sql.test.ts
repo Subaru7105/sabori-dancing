@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Stats } from '../../../src/admin/stats';
 import { BALANCE } from '../../../src/config/balance';
 import { minScoreOf } from '../../../src/game/systems/score';
 import { seededRng, setup } from '../logic/helpers';
@@ -9,6 +10,8 @@ const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
 const C = '00000000-0000-4000-8000-00000000000c';
 let db: PGlite;
+/** 統計のSQLを実行すると、最後に表示されるもの */
+let adminKey: string;
 
 const one = async <T>(sql: string, args: unknown[] = []) => Object.values((await db.query(sql, args)).rows[0] as object)[0] as T;
 const asOwner = async (sql: string) => {
@@ -30,8 +33,10 @@ beforeAll(async () => {
   // Supabase が最初から用意している役割
   await db.exec('create role anon; create role authenticated;');
   await db.exec(readFileSync('supabase/migrations/20261224000000_ranking.sql', 'utf8'));
+  const results = await db.exec(readFileSync('supabase/migrations/20261224010000_stats.sql', 'utf8'));
+  adminKey = Object.values(results.at(-1)!.rows[0])[0] as string;
 }, 60_000);
-beforeEach(() => asOwner('truncate ranking.runs, ranking.scores'));
+beforeEach(() => asOwner('truncate ranking.runs, ranking.scores, ranking.visits'));
 
 describe('ランキングのDB', () => {
   it('スコアの高い順に並び、自分の行だけに印が付く', async () => {
@@ -95,6 +100,54 @@ describe('ランキングのDB', () => {
       'select * from ranking.scores', 'select * from ranking.runs', `delete from ranking.scores`,
       `insert into ranking.scores (player_id, name, score) values ('${A}', 'x', 1)`, 'select ranking.max_score(1)',
     ]) await expect(db.query(sql)).rejects.toThrow('permission denied');
+  });
+});
+
+describe('統計のDB', () => {
+  const visit = (player: string, play = false) => db.query('select public.record_activity($1, $2)', [player, play]);
+  const past = (player: string, days: number, plays: number) =>
+    asOwner(`insert into ranking.visits values ('${player}', ranking.today() - ${days}, ${plays})`);
+  const stats = (key: string | null = adminKey) => one<Stats>('select public.get_stats($1)', [key]);
+
+  it('同じ人は何度来ても1人と数え、遊んだ回数は足していく', async () => {
+    for (const play of [false, true, true]) await visit(A, play);
+    await visit(B);
+    const s = await stats();
+    expect(s).toMatchObject({ users: 2, players: 1, week: 2, month: 2, plays: 2, ranked: 0 });
+    expect(s.days).toHaveLength(30);
+    expect(s.days.at(-1)).toEqual({ day: s.since, users: 2, fresh: 2, plays: 2 });
+  });
+
+  it('期間の境目で正しく分け、新規は初めて来た日にだけ数える', async () => {
+    await past(A, 40, 1);
+    await past(A, 29, 1);
+    await past(B, 7, 0);
+    await past(C, 6, 3);
+    await visit(A);
+    const s = await stats();
+    expect(s).toMatchObject({ users: 3, players: 2, week: 2, month: 3, plays: 5 });
+    expect(s.days[0]).toMatchObject({ users: 1, fresh: 0, plays: 1 });
+    expect(s.days[23]).toMatchObject({ users: 1, fresh: 1, plays: 3 });
+    expect(s.days[29]).toMatchObject({ users: 1, fresh: 0, plays: 0 });
+  });
+
+  it('誰も来ていなくても開ける', async () => {
+    expect(await stats()).toMatchObject({ since: null, users: 0, plays: 0 });
+  });
+
+  it('管理キーがなければ見られず、記録にも直接触れない', async () => {
+    for (const key of ['', 'x', null]) await expect(stats(key)).rejects.toMatchObject({ code: '42501', message: 'invalid key' });
+    for (const sql of ['select * from ranking.visits', 'select * from ranking.admin', 'select ranking.reset_admin_key()'])
+      await expect(db.query(sql)).rejects.toThrow('permission denied');
+  });
+
+  it('管理キーを作り直すと、前のキーは使えなくなる', async () => {
+    await db.exec('reset role');
+    const next = await one<string>('select ranking.reset_admin_key()');
+    await db.exec('set role anon');
+    await expect(stats()).rejects.toThrow('invalid key');
+    adminKey = next;
+    expect((await stats()).users).toBe(0);
   });
 });
 

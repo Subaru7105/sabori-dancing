@@ -24,12 +24,19 @@
 ブラウザから Supabase の関数を直接呼ぶ。自前のサーバーはない。定義は `supabase/migrations/`。
 
 - 開始時に `start_run` がサーバー側の時刻を控え、送信時に `submit_score` が、経過時間で取り得る最高得点と比べる。1回のプレイで送れるのは一度だけ。
-- 表は非公開の `ranking` スキーマにあり、外から使えるのは4つの関数だけ。
+- 表は非公開の `ranking` スキーマにあり、外から使えるのは名指しで許可した関数だけ。
 - 最高得点の式は `balance.ts` の写しなので、得点やレベルを変えたらSQLも直す。ずれると `tests/unit/ranking/sql.test.ts` が失敗する。
 - 通信の失敗は `Ranking` と画面の中で閉じ、ゲームの進行には伝えない。
 - 接続先は `SUPABASE_URL` と `SUPABASE_PUBLISHABLE_KEY`（`.env.example`）。公開してよい値で、ビルド時に埋め込まれる。
 
 不適切な名前があれば、Supabase の Table Editor で `ranking.scores` の該当行を消す。
+
+## 統計
+
+- ページを開いたときと遊び始めたときに、ランキングと同じ匿名の値で `record_activity` を呼ぶ。DBには「誰が、どの日に、何回遊んだか」だけが残る。
+- 画面は `admin.html` と `src/admin/`。ゲーム本体とは別の入り口で、ゲームからはリンクしない。
+- `get_stats` は管理キーがないと何も返さない。キーは `20261224010000_stats.sql` の実行時に表示され、DBにはハッシュだけが残る。なくしたら、Supabase の SQL Editor で `select ranking.reset_admin_key();` を実行して作り直す。
+- 自動操作のブラウザは数えない。誰でも送れる記録なので、悪意のある水増しまでは防げない。
 
 ## 公開
 

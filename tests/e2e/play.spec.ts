@@ -25,6 +25,7 @@ async function fakeRanking(page: Page) {
     submit_score: { rank: 12, best: 9999 },
     get_ranking: { top: [row(1, '伝説のサボリ王', 12345), row(2, '<b>x</b>', 800)], me: row(120, 'わたし', 50, true) },
     rename_player: '',
+    record_activity: '',
   };
   await page.route('http://ranking.test/**', async (route) => {
     const req = route.request();
@@ -258,6 +259,35 @@ test('タイトル画面のタップで再生とミュートが切り替わり�
   await page.getByRole('button', { name: '出勤する' }).click();
   await expect(page.getByTestId('sabori')).toBeVisible();
   expect(await page.evaluate(() => window.__session!.getUi().titleMusic)).toBe(false);
+});
+
+test('タイトルで流す曲をサウンド設定で選べ、次に開いても覚えている', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'サウンド設定' }).click();
+  const pick = page.getByLabel('タイトルの曲');
+  await expect(pick).toBeInViewport({ ratio: 1 });
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 844, height: 390 });
+  const head = (await page.locator('.title-head').boundingBox())!;
+  expect((await page.locator('.title-menu').boundingBox())!.y).toBeGreaterThanOrEqual(head.y + head.height);
+  await page.setViewportSize(size);
+  await pick.selectOption({ label: '有給サンバ' });
+  await expect(page.getByText('♪ 有給サンバ')).toBeVisible();
+  await page.getByText('タイトルの曲').click();
+  await expect(page.getByText('♪ 有給サンバ')).toBeVisible();
+  await page.reload();
+  await page.locator('.stage').click();
+  await expect(page.getByText('♪ 有給サンバ')).toBeVisible();
+});
+
+test('開いたときと遊び始めたときに、同じ匿名の値で記録を送る', async ({ page }) => {
+  const sent = () => calls.filter((c) => c.fn === 'record_activity').map((c) => c.body);
+  expect(sent()).toEqual([]); // 自動操作のブラウザは数えない
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+  await page.goto('/');
+  await page.getByRole('button', { name: '出勤する' }).click();
+  await expect.poll(() => sent().map((b) => b.p_play)).toEqual([false, true]);
+  expect(new Set(sent().map((b) => b.p_player)).size).toBe(1);
 });
 
 test('タイトルを左へスワイプすると教室になり、更新の下スワイプは妨げない', async ({ page }) => {

@@ -105,7 +105,7 @@ describe('Session', () => {
     const { s, log } = setup();
     expect(s.getUi().titleMusic).toBe(false);
     s.toggleTitle();
-    expect(log.slice(-2)).toEqual(['unlock', 'startMusic:1']);
+    expect(log.slice(-3)).toEqual(['unlock', 'setTrack:"disco"', 'startMusic:1']);
     expect(s.getUi().titleMusic).toBe(true);
     expect(s.view().slacking).toBe(true);
     s.toggleTitle();
@@ -150,6 +150,22 @@ describe('Session', () => {
     expect(setup().s.getUi().theme).toBe('classroom');
     store.set('sabori-office:theme', '"unknown"');
     expect(setup().s.getUi().theme).toBe('office');
+  });
+
+  it('タイトルの曲は設定で選べて保存され、ゲームの曲には影響しない', () => {
+    const { s, log } = setup();
+    s.setTitleTrack('metal');
+    expect(log.slice(-4)).toEqual(['stopMusic', 'unlock', 'setTrack:"metal"', 'startMusic:1']);
+    expect(s.getUi().titleMusic).toBe(true);
+    s.start();
+    expect(log.filter((l) => l.startsWith('setTrack')).at(-1)).toBe('setTrack:"disco"');
+    s.setTitleTrack('ondo');
+    expect(s.getUi().titleTrack).toBe('metal');
+    s.toTitle();
+    expect(log.slice(-2)).toEqual(['setTrack:"metal"', 'startMusic:1']);
+    expect(setup().s.getUi().titleTrack).toBe('metal');
+    store.set('sabori-office:titleTrack', '"なし"');
+    expect(setup().s.getUi().titleTrack).toBe('disco');
   });
 
   it('選曲できるのは、BGMが出たあとの上司の在席中だけ。未解放の曲は回ってこない', () => {

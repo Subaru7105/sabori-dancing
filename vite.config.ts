@@ -6,8 +6,8 @@ function socialCard(): Plugin {
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   return {
     name: 'social-card',
-    transformIndexHtml: () =>
-      host
+    transformIndexHtml: (_html, page) =>
+      host && page.path === '/index.html'
         ? [
             { tag: 'meta', attrs: { property: 'og:url', content: `https://${host}/` }, injectTo: 'head' },
             { tag: 'meta', attrs: { property: 'og:image', content: `https://${host}/ogp.png` }, injectTo: 'head' },
@@ -32,5 +32,5 @@ export default defineConfig(({ mode }) => ({
   define: rankingEnv(mode),
   plugins: [react(), socialCard()],
   // Phaser は単体で 1MB を超えるため、遅延読み込みの別チャンクにしている
-  build: { chunkSizeWarningLimit: 1600 },
+  build: { chunkSizeWarningLimit: 1600, rollupOptions: { input: ['index.html', 'admin.html'] } },
 }));

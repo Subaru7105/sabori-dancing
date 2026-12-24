@@ -11,4 +11,5 @@ export const TRACKS = [
 export type Track = (typeof TRACKS)[number];
 export type TrackId = Track['id'];
 
+export const isTrack = (id: string): id is TrackId => TRACKS.some((t) => t.id === id);
 export const trackOf = (id: TrackId): Track => TRACKS.find((t) => t.id === id)!;

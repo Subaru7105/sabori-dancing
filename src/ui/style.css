@@ -71,7 +71,7 @@ button {
 }
 button:hover { background: #fff8ea; }
 button:active { transform: translateY(4px); box-shadow: none; }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--mustard); outline-offset: 3px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--mustard); outline-offset: 3px; }
 button.primary { background: var(--red); color: #fff; box-shadow: 0 4px 0 var(--red-dark); }
 button.primary:hover { background: #dc4a3b; }
 .pause { display: flex; justify-content: center; align-items: center; gap: 5px; width: 48px; padding: 0; background: var(--night-2); box-shadow: none; }
@@ -141,6 +141,10 @@ button.primary:hover { background: #dc4a3b; }
 .volumes { display: grid; gap: 4px; width: min(100%, 320px); }
 .volume { display: grid; grid-template-columns: 4em 1fr 2em; gap: 10px; align-items: center; min-height: 40px; text-align: left; }
 .volume input { width: 100%; accent-color: var(--red); height: 32px; margin: 0; }
+.title-settings { width: min(100%, 320px); }
+.song-pick { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; }
+.song-pick span { flex: none; }
+.song-pick select { font: inherit; min-width: 0; min-height: 44px; padding: 0 8px; color: var(--ink); background: var(--paper); border: 0; border-radius: 0; }
 .volume-value { text-align: right; }
 .note { font-size: 14px; }
 
@@ -212,6 +216,12 @@ button.link { min-height: 44px; padding: 0 6px; background: none; box-shadow: no
   .pause { grid-row: 1; grid-column: 3; }
   .sabori { min-height: 120px; }
   .title-head h1 { font-size: 32px; }
+  /* 設定を開いたら説明を畳み、タイトルに重ならない高さに収める */
+  .title-menu:has(.title-settings) > p { display: none; }
+  .title-menu:has(.title-settings) .buttons { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .title-menu:has(.title-settings) .buttons button { padding: 8px 4px; }
+  .title-menu:has(.title-settings) .primary { grid-column: 1 / -1; }
+  .song-pick { font-size: 14px; }
   .card { gap: 10px; padding: 14px 20px; }
   .result { padding-top: 20px; width: min(100%, 460px); }
   .result .buttons { grid-template-columns: repeat(3, 1fr); }

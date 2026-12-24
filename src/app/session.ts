@@ -1,7 +1,7 @@
 import { BALANCE, CREW_CHAOS, CREW_DISCO, CREW_MAX } from '../config/balance';
 import { titleOf } from '../config/titles';
 import { songTitle, themeOf, THEMES, type ThemeId } from '../config/themes';
-import { TRACKS, trackOf, type TrackId } from '../config/tracks';
+import { isTrack, TRACKS, trackOf, type TrackId } from '../config/tracks';
 import type { AudioPort, StageCue, StageSource, StageView, Volumes } from '../game/contracts';
 import { GameEngine } from '../game/core/engine';
 import type { BossPhase, GameEvent, GameOverReason } from '../game/core/types';
@@ -28,7 +28,10 @@ export interface UiState {
   volumes: Volumes;
   /** 舞台。見た目と言葉だけが変わる */
   theme: ThemeId;
+  /** ゲーム中の曲 */
   track: TrackId;
+  /** タイトル画面で流す曲 */
+  titleTrack: TrackId;
   /** 仕事中の選曲ができるか */
   canPickTrack: boolean;
   /** タイトル画面でBGMが流れているか */
@@ -65,11 +68,12 @@ export class Session implements StageSource {
     readonly ranking: Ranking | null = null,
   ) {
     const volumes = load('volumes', DEFAULT_VOLUMES);
+    const titleTrack = load<string>('titleTrack', 'disco');
     this.ui = {
       screen: 'title', paused: false, phase: 'READY', canSlack: false, slacking: false, score: 0,
       best: load('best', 0), newBest: false, gauge: BALANCE.gauge.max, level: 1, returns: 0, over: null, volumes,
       theme: themeOf(load<ThemeId>('theme', 'office')).id,
-      track: 'disco', canPickTrack: false, titleMusic: false,
+      track: 'disco', titleTrack: isTrack(titleTrack) ? titleTrack : 'disco', canPickTrack: false, titleMusic: false,
     };
     audio.setVolumes(volumes);
   }
@@ -123,7 +127,8 @@ export class Session implements StageSource {
     this.overTime = 0;
     this.cheered = 0;
     this.lastView = null;
-    if (trackOf(this.ui.track).unlockLevel > 1) this.setTrack('disco');
+    // タイトルの曲から、ゲームの曲へ戻す
+    this.setTrack(trackOf(this.ui.track).unlockLevel > 1 ? 'disco' : this.ui.track);
     this.patch({ screen: 'playing', paused: false, newBest: false, titleMusic: false });
     this.sync();
   }
@@ -150,8 +155,19 @@ export class Session implements StageSource {
   /** タイトル画面のBGM。ブラウザの自動再生制限があるため、タップなどの操作の中から呼ぶ */
   private playTitle() {
     this.audio.unlock();
+    this.audio.setTrack(this.ui.titleTrack);
     this.audio.startMusic(1);
     this.patch({ titleMusic: true });
+  }
+
+  /** タイトル画面で流す曲を選ぶ。選んだ曲がすぐ聞けるよう、ミュート中でも鳴らす */
+  setTitleTrack(titleTrack: TrackId) {
+    if (this.ui.screen !== 'title') return;
+    this.patch({ titleTrack });
+    save('titleTrack', titleTrack);
+    this.titleMuted = false;
+    this.audio.stopMusic();
+    this.playTitle();
   }
 
   /** 舞台を変える。タイトル画面でだけできる */
@@ -232,7 +248,7 @@ export class Session implements StageSource {
       // タイトル画面の見本: 仕事 → パーティー → スンッ を繰り返す。BGMが流れたら踊り続ける
       return {
         boss: 'out', progress: 0, slacking: this.ui.titleMusic || this.titleTime % 7 > 3, party: CREW_MAX + 1,
-        closeness: null, atDoor: false, collapsed: false, paused: false, bpm: trackOf(this.ui.track).bpm,
+        closeness: null, atDoor: false, collapsed: false, paused: false, bpm: trackOf(this.ui.titleTrack).bpm,
       };
     }
     const { player, over } = this.engine.state;

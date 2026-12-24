@@ -1,7 +1,7 @@
+import { rpc } from './rpc';
 import { load, save } from './storage';
 
 export const NAME_MAX = 12;
-const TIMEOUT = 8000;
 
 export interface RankRow {
   rank: number;
@@ -34,23 +34,27 @@ export class Ranking {
   private readonly player: string;
   private run: Promise<string | null> = Promise.resolve(null);
 
-  constructor(
-    private readonly url: string,
-    private readonly key: string,
-  ) {
+  constructor() {
     this.player = load('player', '') || crypto.randomUUID();
     save('player', this.player);
   }
 
   /** ゲーム開始の合図。サーバーが時刻を控え、スコアの検証に使う */
   begin() {
-    this.run = this.call<string>('start_run').catch(() => null);
+    this.run = rpc<string>('start_run').catch(() => null);
+    this.record(true);
+  }
+
+  /** 統計のための記録。ページを開いたときと、遊び始めたときに送る。自動操作のブラウザは数えない */
+  record(play: boolean) {
+    if (navigator.webdriver) return;
+    rpc('record_activity', { p_player: this.player, p_play: play }).catch(() => {});
   }
 
   async submit(name: string, score: number): Promise<SubmitResult> {
     const run = await this.run;
     if (!run) throw new Error('開始の記録がありません');
-    const result = await this.call<SubmitResult>('submit_score', {
+    const result = await rpc<SubmitResult>('submit_score', {
       p_run: run, p_player: this.player, p_name: name, p_score: score,
     });
     this.remember(name);
@@ -58,29 +62,16 @@ export class Ranking {
   }
 
   fetch(): Promise<RankingData> {
-    return this.call<RankingData>('get_ranking', { p_player: this.player });
+    return rpc<RankingData>('get_ranking', { p_player: this.player });
   }
 
   async rename(name: string) {
-    await this.call('rename_player', { p_player: this.player, p_name: name });
+    await rpc('rename_player', { p_player: this.player, p_name: name });
     this.remember(name);
   }
 
   private remember(name: string) {
     this.name = name;
     save('name', name);
-  }
-
-  private async call<T>(fn: string, args: object = {}): Promise<T> {
-    const res = await fetch(`${this.url}/rest/v1/rpc/${fn}`, {
-      method: 'POST',
-      headers: { apikey: this.key, 'Content-Type': 'application/json' },
-      body: JSON.stringify(args),
-      signal: AbortSignal.timeout(TIMEOUT),
-    });
-    if (!res.ok) throw new Error(`${fn}: ${res.status}`);
-    // 戻り値のない関数は本文が空になる
-    const body = await res.text();
-    return (body ? JSON.parse(body) : undefined) as T;
   }
 }
