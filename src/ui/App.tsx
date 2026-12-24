@@ -1,8 +1,9 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Session } from '../app/session';
 import { GameControls } from './GameControls';
 import { Hud } from './Hud';
 import { PausePanel } from './PausePanel';
+import { RankingPanel } from './RankingPanel';
 import { ResultPanel } from './ResultPanel';
 import { Stage } from './Stage';
 import { TitleScreen } from './TitleScreen';
@@ -11,6 +12,9 @@ import { useHoldInput } from './useHoldInput';
 export function App({ session }: { session: Session }) {
   const ui = useSyncExternalStore(session.subscribe, session.getUi);
   useEffect(() => session.mount(), [session]);
+  const [rankingOpen, setRankingOpen] = useState(false);
+  const openRanking = useCallback(() => setRankingOpen(true), []);
+  const closeRanking = useCallback(() => setRankingOpen(false), []);
   const playing = ui.screen === 'playing' && !ui.paused;
   const hold = useHoldInput(session, playing);
 
@@ -21,10 +25,11 @@ export function App({ session }: { session: Session }) {
       </header>
       <Stage session={session} silent={ui.volumes.sfx === 0} playing={ui.screen === 'playing'} />
       <footer className="bottom">
-        {ui.screen === 'title' ? <TitleScreen session={session} ui={ui} /> : <GameControls ui={ui} />}
+        {ui.screen === 'title' ? <TitleScreen session={session} ui={ui} onRanking={openRanking} /> : <GameControls ui={ui} />}
       </footer>
       {ui.paused && <PausePanel session={session} ui={ui} />}
-      {ui.screen === 'result' && <ResultPanel session={session} ui={ui} />}
+      {ui.screen === 'result' && <ResultPanel session={session} ui={ui} onRanking={openRanking} />}
+      {rankingOpen && session.ranking && <RankingPanel ranking={session.ranking} onClose={closeRanking} />}
     </main>
   );
 }

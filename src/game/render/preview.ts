@@ -34,6 +34,7 @@ if (q.has('sheet')) {
     atDoor: q.get('atDoor') === '1',
     collapsed: q.get('collapsed') === '1',
     paused: q.get('paused') === '1',
+    bpm: Number(q.get('bpm') ?? 126),
   };
   const fns = new Set<(c: StageCue) => void>();
   const source: StageSource = { view: () => view, onCue: (fn) => (fns.add(fn), () => fns.delete(fn)) };

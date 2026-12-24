@@ -17,6 +17,18 @@
 - ドット絵もコードで生成し、社員、家具、背景を個別のテクスチャとして扱う。
 - 日本語の文字はドット絵の解像度では潰れるため、キャンバスの上にHTMLとして重ねる。
 
+## ランキング
+
+ブラウザから Supabase の関数を直接呼ぶ。自前のサーバーはない。定義は `supabase/migrations/`。
+
+- 開始時に `start_run` がサーバー側の時刻を控え、送信時に `submit_score` が、経過時間で取り得る最高得点と比べる。1回のプレイで送れるのは一度だけ。
+- 表は非公開の `ranking` スキーマにあり、外から使えるのは4つの関数だけ。
+- 最高得点の式は `balance.ts` の写しなので、得点やレベルを変えたらSQLも直す。ずれると `tests/unit/ranking/sql.test.ts` が失敗する。
+- 通信の失敗は `Ranking` と画面の中で閉じ、ゲームの進行には伝えない。
+- 接続先は `SUPABASE_URL` と `SUPABASE_PUBLISHABLE_KEY`（`.env.example`）。公開してよい値で、ビルド時に埋め込まれる。
+
+不適切な名前があれば、Supabase の Table Editor で `ranking.scores` の該当行を消す。
+
 ## 公開
 
 静的サイトなので、`npm run build` の `dist/` を置くだけで動く。Vercel は設定ファイルなしで認識する。

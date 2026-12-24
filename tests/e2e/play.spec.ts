@@ -8,7 +8,43 @@ const toAway = (page: Page) =>
   });
 const slacking = (page: Page) => page.evaluate(() => window.__session!.getUi().slacking);
 
+interface Call {
+  fn: string;
+  body: Record<string, unknown>;
+}
+let calls: Call[];
+/** 値を入れた関数だけ、その状態コードで失敗させる */
+let failing: Record<string, number>;
+
+async function fakeRanking(page: Page) {
+  calls = [];
+  failing = {};
+  const row = (rank: number, name: string, score: number, mine = false) => ({ rank, name, score, mine, at: '2026-12-24T10:00:00Z' });
+  const reply: Record<string, unknown> = {
+    start_run: '11111111-1111-4111-8111-111111111111',
+    submit_score: { rank: 12, best: 9999 },
+    get_ranking: { top: [row(1, '伝説のサボリ王', 12345), row(2, '<b>x</b>', 800)], me: row(120, 'わたし', 50, true) },
+    rename_player: '',
+  };
+  await page.route('http://ranking.test/**', async (route) => {
+    const req = route.request();
+    const fn = req.url().split('/').pop()!;
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    calls.push({ fn, body: req.postDataJSON() });
+    return route.fulfill({ status: failing[fn] ?? 200, headers: cors, json: reply[fn] });
+  });
+}
+const finish = (page: Page) =>
+  page.evaluate(() => {
+    const s = window.__session!;
+    for (let i = 0; i < 3000 && !s.getUi().canSlack; i++) s.tick(0.02);
+    s.press();
+    for (let i = 0; i < 3000 && s.getUi().screen !== 'result'; i++) s.tick(0.02);
+  });
+
 test.beforeEach(async ({ page }) => {
+  await fakeRanking(page);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${m.text()} ${m.location().url}`));
@@ -115,4 +151,104 @@ test('操作部がオフィスを隠さず、画面からはみ出さない', as
   expect(button.y + button.height).toBeLessThanOrEqual(view.height);
   expect(stage.x).toBeGreaterThanOrEqual(0);
   expect(button.height).toBeGreaterThanOrEqual(80);
+});
+
+test('初回は名前を入れて登録し、次からは自動で送られる', async ({ page }) => {
+  await finish(page);
+  const button = page.getByRole('button', { name: 'ランキングに登録' });
+  await expect(button).toBeDisabled();
+  await page.getByLabel(/ニックネーム/).fill('  サボり 王 ');
+  await button.click();
+  await expect(page.getByText('現在 12位')).toBeVisible();
+  const score = await page.evaluate(() => window.__session!.getUi().score);
+  expect(calls.at(-1)).toMatchObject({ fn: 'submit_score', body: { p_name: 'サボり 王', p_score: score, p_run: '11111111-1111-4111-8111-111111111111' } });
+
+  await page.getByRole('button', { name: 'もう一度' }).click();
+  await finish(page);
+  await expect(page.getByText('現在 12位')).toBeVisible();
+  expect(calls.filter((c) => c.fn === 'submit_score')).toHaveLength(2);
+  expect(calls.filter((c) => c.fn === 'start_run')).toHaveLength(2);
+});
+
+test('ランキングを開くと上位と圏外の自分が見え、名前を変えられる', async ({ page }) => {
+  await finish(page);
+  await page.getByRole('button', { name: 'ランキング', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'ランキング' });
+  await expect(panel.getByRole('row')).toHaveCount(4);
+  await expect(panel.getByRole('row').nth(1)).toContainText('12,345');
+  await expect(panel.getByText('<b>x</b>')).toBeVisible();
+  await expect(panel.locator('[data-mine=true]')).toContainText('120');
+  await panel.getByRole('button', { name: '名前を変える' }).click();
+  await panel.getByLabel(/ニックネーム/).fill('新人');
+  await panel.getByRole('button', { name: '名前を変える' }).click();
+  await expect.poll(() => calls.find((c) => c.fn === 'rename_player')?.body.p_name).toBe('新人');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+});
+
+test('通信に失敗しても遊べて、登録は送り直せる', async ({ page }) => {
+  failing = { submit_score: 500, get_ranking: 500 };
+  await finish(page);
+  await page.getByLabel(/ニックネーム/).fill('わたし');
+  await page.getByRole('button', { name: 'ランキングに登録' }).click();
+  await expect(page.getByText('登録できませんでした')).toBeVisible();
+  await page.getByRole('button', { name: 'ランキング', exact: true }).click();
+  await expect(page.getByText('読み込めませんでした')).toBeVisible();
+  failing = {};
+  await page.getByRole('button', { name: '読み込み直す' }).click();
+  await expect(page.getByText('伝説のサボリ王')).toBeVisible();
+  await page.getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: 'もう一度送る' }).click();
+  await expect(page.getByText('現在 12位')).toBeVisible();
+  // 500 の応答はブラウザ自身がコンソールに記録する
+  const seen = (page as Page & { errors: string[] }).errors;
+  expect(seen.every((e) => e.includes('500'))).toBe(true);
+  seen.length = 0;
+});
+
+test('縦向きのスマートフォンでは、桁が増えてもスコア・体力・レベルが縦に並ぶ', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'スマートフォンのみ');
+  await page.evaluate(() => {
+    const { score } = window.__session!.engine!.state;
+    score.points = 123456;
+    score.level = 88;
+  });
+  await expect(page.getByTestId('score')).toHaveText('123,456');
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+  const [score, gauge, level, pause] = [await box('.hud-score'), await box('.hud-gauge'), await box('.hud-level'), await box('.pause')];
+  const width = page.viewportSize()!.width;
+  expect(gauge.y).toBeGreaterThanOrEqual(score.y + score.height);
+  expect(level.y).toBeGreaterThanOrEqual(gauge.y + gauge.height);
+  expect(gauge.width).toBeGreaterThan(width * 0.85);
+  expect(pause.x + pause.width).toBeGreaterThan(width - 24);
+  expect(score.x + score.width).toBeLessThanOrEqual(pause.x);
+});
+
+test('BGMが出たあとは、仕事中にボタンを押すと曲が変わる', async ({ page }) => {
+  await page.evaluate(() => {
+    const s = window.__session!;
+    for (let i = 0; i < 500 && s.getUi().phase !== 'BOSS_PRESENT'; i++) s.tick(0.02);
+    const { score, boss } = s.engine!.state;
+    Object.assign(score, { points: 300, level: 5 });
+    boss.duration = 99;
+  });
+  const button = page.getByTestId('sabori');
+  await expect(button).toContainText('残業ディスコ');
+  await button.click();
+  await expect(button).toContainText('窓際音頭');
+  expect(await slacking(page)).toBe(false);
+});
+
+test('称号に届くと、過労でも前向きな結果になる', async ({ page }) => {
+  await page.evaluate(() => {
+    const s = window.__session!;
+    for (let i = 0; i < 500 && s.getUi().phase !== 'BOSS_PRESENT'; i++) s.tick(0.02);
+    Object.assign(s.engine!.state.score, { points: 8200, level: 18 });
+    s.engine!.state.gauge.value = 0.1;
+    for (let i = 0; i < 500 && s.getUi().screen !== 'result'; i++) s.tick(0.02);
+  });
+  const card = page.getByRole('dialog', { name: '結果' });
+  await expect(card.getByText('サボり名人')).toBeVisible();
+  await expect(card.getByText('サボりきって、燃え尽きた！')).toBeVisible();
+  await expect(card.getByText('「サボり達人」まで あと 6,800点')).toBeVisible();
 });

@@ -2,12 +2,14 @@ import '@fontsource/dotgothic16/japanese-400.css';
 import '@fontsource/dotgothic16/latin-400.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Ranking } from './app/ranking';
 import { Session } from './app/session';
 import { AudioManager } from './game/audio/audioManager';
 import { App } from './ui/App';
 import './ui/style.css';
 
-const session = new Session(new AudioManager());
+const ranking = __RANKING_URL__ && __RANKING_KEY__ ? new Ranking(__RANKING_URL__, __RANKING_KEY__) : null;
+const session = new Session(new AudioManager(), ranking);
 
 declare global {
   interface Window {

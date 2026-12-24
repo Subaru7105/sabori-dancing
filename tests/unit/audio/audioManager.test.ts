@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BPM } from '../../../src/config/balance';
+import { TRACKS } from '../../../src/config/tracks';
 import { AudioManager } from '../../../src/game/audio/audioManager';
 import { FakeAudioContext, levelAt } from './fakeAudioContext';
 
-const STEP = 60 / BPM / 4;
+const STEP = 60 / TRACKS[0].bpm / 4;
 const SOUNDS = [
-  'doorOpen', 'doorClose', 'slackStart', 'sun', 'dodge', 'levelUp', 'mirrorBall', 'key', 'copier', 'caught', 'overwork',
+  'doorOpen', 'doorClose', 'slackStart', 'sun', 'preview', 'dodge', 'levelUp', 'mirrorBall', 'key', 'copier', 'caught', 'overwork',
 ] as const;
 const trigger = (name: (typeof SOUNDS)[number]) => (name === 'dodge' ? audio.dodge('god') : audio[name]());
 
@@ -286,5 +286,35 @@ describe('一時停止と遅れたタイマー', () => {
       const steps = (t - origin) / STEP;
       expect(steps).toBeCloseTo(Math.round(steps), 5);
     }
+  });
+});
+
+describe('選曲', () => {
+  beforeEach(() => audio.unlock());
+
+  it.each(TRACKS.map((t) => t.id))('%s はレベル6でも途切れず鳴り、止めれば何も残らない', (id) => {
+    audio.setTrack(id);
+    audio.startMusic(6);
+    play(3);
+    expect(ctx.live().length).toBeGreaterThan(0);
+    audio.stopMusic();
+    play(0.1);
+    expect(ctx.live()).toHaveLength(0);
+  });
+
+  it('再生中に変えても、前の曲の音が重ならない', () => {
+    audio.startMusic(6);
+    play(1);
+    for (let i = 0; i < 9; i++) audio.setTrack(TRACKS[i % 3].id);
+    play(0.05);
+    const switched = ctx.live().length;
+    audio.stopMusic();
+    play(0.1);
+    audio.startMusic(6);
+    play(0.05);
+    expect(switched).toBe(ctx.live().length);
+    audio.stopMusic();
+    play(0.1);
+    expect(ctx.live()).toHaveLength(0);
   });
 });

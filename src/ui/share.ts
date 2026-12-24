@@ -1,15 +1,13 @@
 import type { UiState } from '../app/session';
+import { titleOf } from '../config/titles';
+import { ending } from './ending';
 import { levelName } from './levelNames';
-
-const ENDING = {
-  caught: '踊っているところを上司に見つかった！',
-  overwork: '働きすぎて倒れてしまった……',
-};
 
 /** Xの投稿画面を、結果を書き込んだ状態で開くURL */
 export function shareUrl(ui: Pick<UiState, 'score' | 'level' | 'over'>, page: URL): string {
+  const title = titleOf(ui.score);
   const text = [
-    ENDING[ui.over ?? 'caught'],
+    title ? `「${title.name}」の称号を獲得！` : ending(ui),
     `サボりスコア ${ui.score.toLocaleString('ja-JP')}（Lv.${ui.level} ${levelName(ui.level)}）`,
     '#SABORIDANCING',
   ].join('\n');

@@ -1,7 +1,9 @@
 import type { AudioPort, Volumes } from '../contracts';
 import { DASH_TIME } from '../../config/balance';
+import type { TrackId } from '../../config/tracks';
 import type { DodgeRank, SlackingLevel } from '../core/types';
-import { Music } from './music';
+import { midi, Music, stepTimeOf } from './music';
+import { SCORES } from './scores';
 import { createNoise, Synth } from './synth';
 
 /** 音量1のときの内部レベル。全部が重なっても歪みにくい値に抑える */
@@ -50,6 +52,7 @@ interface Rig {
 export class AudioManager implements AudioPort {
   private rig: Rig | null = null;
   private volumes: Volumes = { sfx: 1, bgm: 1 };
+  private track: TrackId = 'disco';
   private ducked = false;
   private duckedAt = -Infinity;
   private paused = false;
@@ -62,6 +65,7 @@ export class AudioManager implements AudioPort {
     if (!this.rig) {
       try {
         this.rig = this.build(this.createContext());
+        this.rig.music.setTrack(this.track);
       } catch {
         return; // 音を出せない環境でも、ゲームは続けられるようにする
       }
@@ -90,6 +94,22 @@ export class AudioManager implements AudioPort {
 
   startMusic(level: SlackingLevel) {
     this.rig?.music.start(level);
+  }
+
+  setTrack(id: TrackId) {
+    this.track = id;
+    this.rig?.music.setTrack(id);
+  }
+
+  /** 選んだ曲の出だしを、上司に聞こえない程度に口ずさむ */
+  preview() {
+    const rig = this.audible();
+    if (!rig) return;
+    rig.party.cut();
+    const at = rig.ctx.currentTime;
+    SCORES[this.track].lead[0].slice(0, 9).forEach((note, i) => {
+      if (note) rig.party.tone({ at: at + i * stepTimeOf(this.track), type: 'triangle', freq: midi(note), dur: 0.16, vol: 0.13 });
+    });
   }
 
   stopMusic() {

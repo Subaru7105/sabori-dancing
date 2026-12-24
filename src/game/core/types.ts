@@ -56,5 +56,6 @@ export type GameEvent =
   | { type: 'levelUp'; level: SlackingLevel }
   /** stage: 1=遠い 2=近づく 3=かなり近い。loudness: 0..1 */
   | { type: 'footstep'; stage: number; loudness: number }
-  | { type: 'dodge'; rank: DodgeRank; points: number }
+  /** streak: 神回避が何回続いたか。close では 0 */
+  | { type: 'dodge'; rank: DodgeRank; points: number; heal: number; streak: number }
   | { type: 'gameOver'; reason: GameOverReason };

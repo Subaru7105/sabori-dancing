@@ -12,6 +12,10 @@ export function drainGauge(gauge: GaugeState, cfg: GaugeConfig, level: SlackingL
   gauge.value = Math.max(0, gauge.value - perSec * dt);
 }
 
+export function healGauge(gauge: GaugeState, amount: number): void {
+  gauge.value = Math.min(gauge.max, gauge.value + amount);
+}
+
 export function recoverGauge(gauge: GaugeState, cfg: GaugeConfig, dt: number): void {
   // 回復待ちの終わりをまたぐときは、超えた分だけ回復させる
   const before = Math.max(0, gauge.slackTime - cfg.recoverDelay);

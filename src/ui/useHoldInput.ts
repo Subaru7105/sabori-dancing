@@ -10,7 +10,9 @@ export function useHoldInput(session: Session, enabled: boolean) {
     const down = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || (e.target as HTMLElement).closest?.('button, input')) return;
       e.preventDefault();
-      if (!e.repeat) session.press();
+      if (e.repeat) return;
+      session.nextTrack();
+      session.press();
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === 'Space') session.release();
@@ -35,6 +37,7 @@ export function useHoldInput(session: Session, enabled: boolean) {
     onPointerDown: (e: PointerEvent) => {
       if (!enabled || e.button !== 0 || pointer.current !== null) return;
       if ((e.target as HTMLElement).closest('[data-ui]')) return;
+      if ((e.target as HTMLElement).closest('[data-sabori]')) session.nextTrack();
       pointer.current = e.pointerId;
       // 指が画面の外へ出ても、離したことを確実に受け取る
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -43,6 +46,8 @@ export function useHoldInput(session: Session, enabled: boolean) {
     onPointerUp: end,
     onPointerCancel: end,
     onLostPointerCapture: end,
-    onContextMenu: (e: { preventDefault(): void }) => e.preventDefault(),
+    onContextMenu: (e: { preventDefault(): void }) => {
+      if (enabled) e.preventDefault();
+    },
   };
 }

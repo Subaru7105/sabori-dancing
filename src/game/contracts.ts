@@ -1,4 +1,5 @@
 /** ロジック・描画・音響の境界。変更はメイン担当だけが行う。 */
+import type { TrackId } from '../config/tracks';
 import type { DodgeRank, SlackingLevel } from './core/types';
 
 /** 描画側が毎フレーム読む、画面に必要な情報だけの要約 */
@@ -15,13 +16,16 @@ export interface StageView {
   /** 働きすぎて倒れた */
   collapsed: boolean;
   paused: boolean;
+  /** 踊りの速さ。流れている曲に合わせる */
+  bpm: number;
 }
 
 /** 一瞬の出来事。状態から導けない演出のきっかけにだけ使う */
 export type StageCue =
   | { type: 'sun' }
   | { type: 'levelUp'; level: SlackingLevel }
-  | { type: 'dodge'; rank: DodgeRank; points: number }
+  | { type: 'dodge'; rank: DodgeRank; points: number; heal: number; streak: number }
+  | { type: 'track'; title: string }
   | { type: 'footstep'; stage: number };
 
 export interface StageSource {
@@ -48,6 +52,10 @@ export interface AudioPort {
   resume(): void;
   /** 再生中なら、レベルに応じた編曲の切り替えだけを行う */
   startMusic(level: SlackingLevel): void;
+  /** 再生中なら、その場で切り替わる */
+  setTrack(id: TrackId): void;
+  /** 選んだ曲の出だしを小さく鳴らす */
+  preview(): void;
   /** 余韻を残さず即座に止める */
   stopMusic(): void;
   /** 足音の間だけBGMを下げる */

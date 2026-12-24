@@ -1,7 +1,10 @@
-import { BALANCE, BPM, LEVEL_CHAOS, LEVEL_DISCO } from '../config/balance';
+import { BALANCE, LEVEL_CHAOS, LEVEL_DISCO } from '../config/balance';
+import { titleOf } from '../config/titles';
+import { TRACKS, trackOf, type TrackId } from '../config/tracks';
 import type { AudioPort, StageCue, StageSource, StageView, Volumes } from '../game/contracts';
 import { GameEngine } from '../game/core/engine';
 import type { BossPhase, GameEvent, GameOverReason } from '../game/core/types';
+import type { Ranking } from './ranking';
 import { load, save } from './storage';
 
 export type Screen = 'title' | 'playing' | 'result';
@@ -20,6 +23,9 @@ export interface UiState {
   level: number;
   over: GameOverReason | null;
   volumes: Volumes;
+  track: TrackId;
+  /** 仕事中の選曲ができるか */
+  canPickTrack: boolean;
 }
 
 /** ゲームオーバーの寸劇を見せてから結果を出すまでの秒数 */
@@ -42,11 +48,16 @@ export class Session implements StageSource {
   private keyTimer = 0;
   private copierTimer = 0;
 
-  constructor(private readonly audio: AudioPort) {
+  constructor(
+    private readonly audio: AudioPort,
+    /** 接続先が設定されていなければ null */
+    readonly ranking: Ranking | null = null,
+  ) {
     const volumes = load('volumes', DEFAULT_VOLUMES);
     this.ui = {
       screen: 'title', paused: false, phase: 'READY', canSlack: false, slacking: false, score: 0,
       best: load('best', 0), newBest: false, gauge: BALANCE.gauge.max, level: 1, over: null, volumes,
+      track: 'disco', canPickTrack: false,
     };
     audio.setVolumes(volumes);
   }
@@ -93,8 +104,10 @@ export class Session implements StageSource {
     this.audio.stopMusic();
     this.audio.setDucked(false);
     this.engine = new GameEngine(BALANCE, (e) => this.handle(e));
+    this.ranking?.begin();
     this.overTime = 0;
     this.lastView = null;
+    if (trackOf(this.ui.track).unlockLevel > 1) this.setTrack('disco');
     this.patch({ screen: 'playing', paused: false, newBest: false });
     this.sync();
   }
@@ -111,6 +124,20 @@ export class Session implements StageSource {
     if (this.ui.screen !== 'playing' || this.ui.paused) return;
     this.engine?.press();
     this.sync();
+  }
+
+  /** 仕事中にボタンを押したとき。解放済みの曲を順に回す */
+  nextTrack() {
+    if (this.ui.paused || !this.ui.canPickTrack) return;
+    const open = TRACKS.filter((t) => t.unlockLevel <= this.ui.level);
+    const now = open.findIndex((t) => t.id === this.ui.track);
+    this.setTrack(open[(now + 1) % open.length].id);
+    this.audio.preview();
+  }
+
+  private setTrack(track: TrackId) {
+    this.patch({ track });
+    this.audio.setTrack(track);
   }
 
   release() {
@@ -158,13 +185,14 @@ export class Session implements StageSource {
       // タイトル画面の見本: 仕事 → パーティー → スンッ を繰り返す
       return {
         boss: 'out', progress: 0, slacking: this.titleTime % 7 > 3, level: 6,
-        closeness: null, atDoor: false, collapsed: false, paused: false,
+        closeness: null, atDoor: false, collapsed: false, paused: false, bpm: TRACKS[0].bpm,
       };
     }
     const { player, score, over } = this.engine.state;
     const base = {
       slacking: player === 'SLACKING', level: score.level,
       closeness: null, atDoor: false, collapsed: over === 'overwork', paused: this.ui.paused,
+      bpm: trackOf(this.ui.track).bpm,
     };
     if (over === 'caught') return { ...base, boss: 'caught', progress: Math.min(1, this.overTime / 0.5) };
     if (over && this.lastView) return { ...this.lastView, slacking: false, collapsed: true };
@@ -205,6 +233,11 @@ export class Session implements StageSource {
         this.cue({ type: 'sun' });
         break;
       case 'levelUp':
+        for (const t of TRACKS) {
+          if (t.unlockLevel !== e.level) continue;
+          this.setTrack(t.id);
+          this.cue({ type: 'track', title: t.title });
+        }
         // 回避ボーナスで上がったときは仕事中なので、パーティーは次のサボりまで始めない
         if (player === 'SLACKING' && e.level >= LEVEL_DISCO) this.audio.startMusic(e.level);
         if (player === 'SLACKING' && e.level === LEVEL_DISCO) this.audio.mirrorBall();
@@ -231,9 +264,13 @@ export class Session implements StageSource {
         break;
       case 'gameOver': {
         this.audio.stopMusic();
-        if (e.reason === 'caught') this.audio.caught();
-        else this.audio.overwork();
         const points = Math.floor(score.points);
+        if (e.reason === 'caught') this.audio.caught();
+        else if (titleOf(points)) {
+          // 称号に届いていれば、倒れてもめでたい
+          this.audio.levelUp();
+          this.audio.mirrorBall();
+        } else this.audio.overwork();
         if (points > this.ui.best) {
           save('best', points);
           this.patch({ best: points, newBest: true });
@@ -250,7 +287,7 @@ export class Session implements StageSource {
     if (chaos) {
       this.copierTimer -= dt;
       if (this.copierTimer <= 0) {
-        this.copierTimer += (60 / BPM) * 2;
+        this.copierTimer += (60 / trackOf(this.ui.track).bpm) * 2;
         this.audio.copier();
       }
       return;
@@ -272,6 +309,7 @@ export class Session implements StageSource {
     this.patch({
       phase: boss.phase, canSlack: this.engine.canSlack, slacking: player === 'SLACKING',
       score: Math.floor(score.points), gauge: Math.ceil(gauge.value), level: score.level, over,
+      canPickTrack: boss.phase === 'BOSS_PRESENT' && score.level >= LEVEL_DISCO,
     });
   }
 

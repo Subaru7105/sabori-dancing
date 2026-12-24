@@ -2,7 +2,7 @@ import type { Balance } from '../../config/balance';
 import { createBoss, isSlackable, nextPhase } from '../systems/boss';
 import { judgeDodge } from '../systems/dodge';
 import { planFootsteps, type Footstep } from '../systems/footsteps';
-import { createGauge, drainGauge, recoverGauge } from '../systems/gauge';
+import { createGauge, drainGauge, healGauge, recoverGauge } from '../systems/gauge';
 import { addPoints, createScore, pointsPerSec } from '../systems/score';
 import type { BossPhase, GameEvent, GameOverReason, GameState } from './types';
 
@@ -16,6 +16,7 @@ export class GameEngine {
   private footsteps: Footstep[] = [];
   /** 足音の間に仕事へ戻ったとき、ドアが開くまで残っていた秒数 */
   private margin = Infinity;
+  private streak = 0;
 
   constructor(
     private readonly cfg: Balance,
@@ -90,11 +91,13 @@ export class GameEngine {
   }
 
   private rewardDodge(): void {
-    const dodge = judgeDodge(this.margin, this.cfg.dodge);
+    const dodge = judgeDodge(this.margin, this.streak, this.cfg.dodge);
     this.margin = Infinity;
+    this.streak = dodge?.streak ?? 0;
     if (!dodge) return;
     const points = dodge.worth * pointsPerSec(this.state.score.level, this.cfg);
-    this.emit({ type: 'dodge', rank: dodge.rank, points });
+    healGauge(this.state.gauge, dodge.heal);
+    this.emit({ type: 'dodge', rank: dodge.rank, points, heal: dodge.heal, streak: dodge.streak });
     this.gain(points);
   }
 

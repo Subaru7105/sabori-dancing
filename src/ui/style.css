@@ -88,7 +88,8 @@ button.primary:hover { background: #dc4a3b; }
   animation: sun 1.6s 0.15s both;
 }
 .pop-dodge[data-rank='god'] { font-size: clamp(38px, 11vw, 72px); color: var(--mustard); }
-.pop-dodge b { color: #ff8a75; }
+.pop-dodge b { font-size: 0.8em; color: #ff8a75; }
+.pop-dodge small { font-size: 0.5em; color: #a8e39f; }
 @keyframes sun {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); }
   12%, 60% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
@@ -125,7 +126,7 @@ button.primary:hover { background: #dc4a3b; }
 .note { font-size: 14px; }
 
 /* 一時停止・結果 */
-.overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: rgb(27 21 33 / 0.6); overflow: auto; touch-action: auto; }
+.overlay { position: fixed; inset: 0; display: grid; place-items: safe center; padding: 24px 16px; background: rgb(27 21 33 / 0.6); overflow: auto; touch-action: auto; }
 .card { position: relative; width: min(100%, 380px); padding: 24px; display: grid; gap: 18px; justify-items: center; background: var(--paper); color: var(--ink); box-shadow: 0 8px 0 #a08d78; }
 .card h2 { font-size: 22px; text-align: center; }
 .card button:not(.primary) { background: #e6d5b8; }
@@ -135,11 +136,17 @@ button.primary:hover { background: #dc4a3b; }
   font-size: 26px; color: var(--red); background: var(--paper); border: 4px solid var(--red);
   animation: stamp 0.2s steps(4);
 }
+.stamp[data-title='true'] { font-size: 30px; color: #8a5a00; border-color: #d99a1c; background: #ffe9ad; }
+.next { font-size: 14px; text-align: center; }
 @keyframes stamp { from { transform: scale(2.4); opacity: 0; } }
 .result dl { width: 100%; }
 .result dl div { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 2px dotted #bfa98a; }
 .result dd { font-size: 22px; }
 .result .final dd { font-size: 48px; line-height: 1.1; color: var(--red); }
+.result .buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+.result .buttons .primary { grid-column: 1 / -1; }
+/* ランキングのボタンがない環境 */
+.result .buttons button:nth-child(2):last-child { grid-column: 1 / -1; }
 .result em { margin-left: 8px; font-style: normal; font-size: 16px; color: var(--red); }
 
 .share {
@@ -148,6 +155,29 @@ button.primary:hover { background: #dc4a3b; }
 }
 .share:hover { background: #333; }
 .share:active { transform: translateY(4px); box-shadow: none; }
+
+button:disabled { opacity: 0.5; cursor: default; }
+button.link { min-height: 44px; padding: 0 6px; background: none; box-shadow: none; color: var(--red); text-decoration: underline; }
+.entry { font-size: 18px; text-align: center; }
+.entry strong { font-size: 30px; font-weight: 400; color: var(--red); }
+.name-form { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+.name-form label { grid-column: 1 / -1; font-size: 14px; }
+.name-form input {
+  min-width: 0; min-height: 48px; padding: 0 10px; font: inherit; color: var(--ink);
+  background: #fff; border: 2px solid var(--ink); border-radius: 0;
+  user-select: text; -webkit-user-select: text;
+}
+.name-form button { padding: 8px 12px; }
+
+.ranking { width: min(100%, 520px); }
+.rank-scroll { width: 100%; max-height: min(52dvh, 460px); overflow-y: auto; }
+.ranking table { width: 100%; border-collapse: collapse; }
+.ranking th { position: sticky; top: 0; background: var(--paper); font-weight: 400; font-size: 14px; }
+.ranking th, .ranking td { padding: 6px 8px; text-align: right; white-space: nowrap; border-bottom: 2px dotted #bfa98a; }
+.ranking .name { width: 100%; max-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.ranking .date { font-size: 14px; }
+.ranking tr[data-mine='true'] td { background: #ffe29a; }
+.ranking em { margin-left: 8px; font-style: normal; font-size: 14px; color: var(--red); }
 
 /* 横向きのスマートフォン: 操作部を右に置いて、オフィスの高さを確保する */
 @media (max-height: 520px) and (orientation: landscape) {
@@ -163,12 +193,29 @@ button.primary:hover { background: #dc4a3b; }
   .title-head h1 { font-size: 32px; }
   .card { gap: 10px; padding: 14px 20px; }
   .result { padding-top: 20px; width: min(100%, 460px); }
+  .result .buttons { grid-template-columns: repeat(3, 1fr); }
+  .result .buttons .primary, .result .buttons button:nth-child(2):last-child { grid-column: auto; }
   .result .final dd { font-size: 34px; }
   .result dl div { padding: 2px 0; }
 }
+/* 縦向きのスマートフォン: 余っている高さを使い、桁が増えても互いに押し合わないよう縦に積む */
+@media (max-width: 600px) and (orientation: portrait) {
+  .hud { display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 10px 12px; }
+  .hud-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+  .score { font-size: 48px; }
+  .hud-gauge { grid-column: 1 / -1; }
+  .hud-gauge .label { font-size: 16px; }
+  .bar { height: 22px; }
+  .hud-level { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; font-size: 24px; line-height: 1.2; transform-origin: left; }
+  .hud-level .label { font-size: 24px; color: var(--mustard); }
+  .pause { grid-row: 1; grid-column: 2; align-self: start; }
+  .sabori { min-height: 112px; }
+}
 @media (max-width: 430px) {
-  .hud { gap: 8px 12px; }
-  .hud-level { min-width: 0; font-size: 14px; }
+  .buttons { gap: 10px; }
+  .buttons button { padding: 8px 14px; }
+  .ranking { padding: 20px 14px; }
+  .ranking th, .ranking td { padding: 6px 5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hud-level, .stamp { animation: none; }

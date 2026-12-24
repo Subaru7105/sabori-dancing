@@ -3,7 +3,7 @@ import { RESULT_DELAY, Session } from '../../../src/app/session';
 import type { AudioPort } from '../../../src/game/contracts';
 
 const NAMES = [
-  'unlock', 'setVolumes', 'suspend', 'resume', 'startMusic', 'stopMusic', 'setDucked', 'footstep', 'doorOpen',
+  'unlock', 'setVolumes', 'suspend', 'resume', 'startMusic', 'setTrack', 'preview', 'stopMusic', 'setDucked', 'footstep', 'doorOpen',
   'doorClose', 'slackStart', 'sun', 'dodge', 'levelUp', 'mirrorBall', 'key', 'copier', 'caught', 'overwork',
 ] as const;
 
@@ -73,6 +73,50 @@ describe('Session', () => {
     expect(s.getUi()).toMatchObject({ level: 5, slacking: false });
     expect(log.some((l) => l.startsWith('dodge'))).toBe(true);
     expect(log.some((l) => l.startsWith('startMusic') || l === 'mirrorBall')).toBe(false);
+  });
+
+  it('Lv.10で曲が自動で変わり、次のゲームでは最初の曲に戻る', () => {
+    const { s, log, until } = setup();
+    s.start();
+    until(() => s.getUi().canSlack);
+    Object.assign(s.engine!.state.score, { points: 2045, level: 9 });
+    s.press();
+    until(() => s.getUi().level === 10);
+    expect(s.getUi().track).toBe('euro');
+    expect(log).toContain('setTrack:"euro"');
+    expect(s.view().bpm).toBeGreaterThan(140);
+    s.start();
+    expect(s.getUi().track).toBe('disco');
+  });
+
+  it('選曲できるのは、BGMが出たあとの上司の在席中だけ。未解放の曲は回ってこない', () => {
+    const { s, until } = setup();
+    s.start();
+    until(() => s.getUi().phase === 'BOSS_PRESENT');
+    s.nextTrack();
+    expect(s.getUi().track).toBe('disco');
+    Object.assign(s.engine!.state.score, { points: 300, level: 5 });
+    s.tick(0.01);
+    const seen = [1, 2, 3].map(() => (s.nextTrack(), s.getUi().track));
+    expect(seen).toEqual(['ondo', 'disco', 'ondo']);
+    until(() => s.getUi().canSlack);
+    s.nextTrack();
+    expect(s.getUi().track).toBe('ondo');
+  });
+
+  it('称号に届いていれば、過労でも前向きな音で終わる', () => {
+    const finale = (points: number) => {
+      const { s, log, until } = setup();
+      s.start();
+      until(() => s.getUi().phase === 'BOSS_PRESENT');
+      s.engine!.state.score.points = points;
+      s.engine!.state.score.level = 40;
+      log.length = 0;
+      until(() => s.getUi().over === 'overwork');
+      return log.includes('overwork');
+    };
+    expect(finale(2999)).toBe(true);
+    expect(finale(3000)).toBe(false);
   });
 
   it('見つかると寸劇のあとに結果を出し、自己ベストを保存する', () => {

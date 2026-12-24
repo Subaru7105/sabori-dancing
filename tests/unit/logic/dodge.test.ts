@@ -26,10 +26,10 @@ function play(margin: number, slackFor = Infinity) {
 
 describe('ギリギリ回避ボーナス', () => {
   it('0.5秒と1秒を境に判定が変わる', () => {
-    expect(judgeDodge(0.49, BALANCE.dodge)?.rank).toBe('god');
-    expect(judgeDodge(0.5, BALANCE.dodge)?.rank).toBe('close');
-    expect(judgeDodge(0.99, BALANCE.dodge)?.rank).toBe('close');
-    expect(judgeDodge(1, BALANCE.dodge)).toBeNull();
+    expect(judgeDodge(0.49, 0, BALANCE.dodge)?.rank).toBe('god');
+    expect(judgeDodge(0.5, 0, BALANCE.dodge)?.rank).toBe('close');
+    expect(judgeDodge(0.99, 0, BALANCE.dodge)?.rank).toBe('close');
+    expect(judgeDodge(1, 0, BALANCE.dodge)).toBeNull();
   });
 
   it.each([
@@ -38,7 +38,7 @@ describe('ギリギリ回避ボーナス', () => {
   ])('%s秒前に戻ると %s で、サボり%s秒分の点が入る', (margin, rank, worth) => {
     const r = play(margin);
     const points = worth * pointsPerSec(r.level, BALANCE);
-    expect(r.dodges).toEqual([{ type: 'dodge', rank, points }]);
+    expect(r.dodges).toMatchObject([{ type: 'dodge', rank, points }]);
     expect(r.gained).toBeCloseTo(points, 5);
     expect(r.s.over).toBeNull();
   });
@@ -84,5 +84,40 @@ describe('ギリギリ回避ボーナス', () => {
     t.toPhase('BOSS_ENTERING');
     expect(t.s.score.level).toBe(5);
     expect(t.events.at(-1)).toEqual({ type: 'levelUp', level: 5 });
+  });
+
+  it('神回避は体力を大きく戻し、上限は超えない。危なかったでは戻らない', () => {
+    const heal = (margin: number, from: number) => {
+      const t = setup();
+      t.toAway();
+      t.g.press();
+      t.until(() => t.s.boss.phase === 'RETURN_WARNING' && t.s.boss.duration - t.s.boss.elapsed <= margin);
+      t.g.release();
+      t.s.gauge.value = from;
+      t.toPhase('BOSS_ENTERING');
+      return t.s.gauge.value - from;
+    };
+    expect(heal(0.1, 30)).toBeGreaterThan(god.heal - 1);
+    expect(heal(0.1, 90)).toBeCloseTo(10, 5);
+    expect(heal(0.8, 30)).toBeLessThan(0);
+  });
+
+  it('連続すると倍率が上がって上限で止まり、一度でも逃すと最初に戻る', () => {
+    // 倍率だけを見たいので、途中で過労にならないようにする
+    const t = setup(undefined, { ...BALANCE, gauge: { ...BALANCE.gauge, workDrainPerLevel: 0 } });
+    const round = (margin: number) => {
+      t.toAway();
+      t.g.press();
+      t.until(() => t.s.boss.phase === 'RETURN_WARNING' && t.s.boss.duration - t.s.boss.elapsed <= margin);
+      t.g.release();
+      const { level } = t.s.score;
+      t.toPhase('BOSS_ENTERING');
+      t.s.gauge.value = 100;
+      const e = t.events.filter((x) => x.type === 'dodge').at(-1)!;
+      return e.type === 'dodge' ? [e.streak, e.points / pointsPerSec(level, BALANCE) / god.worth] : [];
+    };
+    expect([1, 2, 3, 4, 5, 6].map(() => round(0.2))).toEqual([[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 5]]);
+    round(1.5);
+    expect(round(0.2)).toEqual([1, 1]);
   });
 });

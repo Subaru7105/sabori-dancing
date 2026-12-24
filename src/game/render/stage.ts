@@ -1,6 +1,6 @@
 /** 舞台の進行。StageView と時計から、毎フレームすべての姿勢と位置を決める */
 import Phaser from 'phaser';
-import { BALANCE, BPM, DASH_TIME, LEVEL_CHAOS, LEVEL_CLUB, LEVEL_DISCO } from '../../config/balance';
+import { BALANCE, DASH_TIME, LEVEL_CHAOS, LEVEL_CLUB, LEVEL_DISCO } from '../../config/balance';
 import type { CreateStage, StageCue, StageSource, StageView } from '../contracts';
 import * as fx from './effects';
 import * as fur from './furniture';
@@ -111,6 +111,8 @@ function bossPlace(v: StageView, clock: number): BossPlace {
 
 class Office extends Phaser.Scene {
   private clock = 0;
+  /** 始まってからの拍数。曲が変わっても位相が飛ばないよう積み上げる */
+  private beat = 0;
   private snapAt = -9;
   private stepAt = -9;
   private levelAt = -9;
@@ -319,7 +321,7 @@ class Office extends Phaser.Scene {
     if (cue.type === 'sun') this.snapAt = this.clock;
     else if (cue.type === 'footstep') this.stepAt = this.clock;
     else if (cue.type === 'dodge') this.dodgeAt = this.clock;
-    else this.levelAt = this.clock;
+    else if (cue.type === 'levelUp') this.levelAt = this.clock;
   }
 
   private at(img: Img, x: number, y: number, z = 0): Img {
@@ -331,6 +333,7 @@ class Office extends Phaser.Scene {
     const v = this.source.view();
     const dt = v.paused ? 0 : Math.min(delta, 100) / 1000;
     this.clock += dt;
+    this.beat += (dt * v.bpm) / 60;
     const party = v.slacking && v.boss !== 'caught' && !v.collapsed ? v.level : 0;
     if (this.wasSlacking && !party) this.snapAt = this.clock;
     this.wasSlacking = party > 0;
@@ -435,7 +438,7 @@ class Office extends Phaser.Scene {
 
   private updatePeople(v: StageView, party: number, dt: number): void {
     const dancers = party ? BALANCE.levels[Math.min(party, BALANCE.levels.length) - 1]!.dancers : 0;
-    const beats = (this.clock * BPM) / 60;
+    const beats = this.beat;
     this.people.forEach((d, i) => {
       const seat = SEATS[i]!;
       const img = this.bodies[i]!;
@@ -489,7 +492,7 @@ class Office extends Phaser.Scene {
   private updateFurniture(party: number): void {
     const t = this.clock;
     const chaos = party >= LEVEL_CHAOS;
-    const beat = (t * BPM) / 60;
+    const { beat } = this;
     this.chairs.forEach((c, i) => {
       const away = this.people[i]!.joinAt <= t;
       c.setFrame(((SEATS[i]!.rear ? 0 : 2) + (chaos && away ? Math.floor(t * 9 + i) : 0)) % 4);
@@ -525,7 +528,7 @@ class Office extends Phaser.Scene {
 
   private updateDisco(party: number): void {
     const t = this.clock;
-    const beat = (t * BPM) / 60;
+    const { beat } = this;
     const disco = party >= LEVEL_DISCO;
     const club = party >= LEVEL_CLUB;
     const { ball } = this.s;

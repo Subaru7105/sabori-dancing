@@ -30,12 +30,14 @@ export interface Balance {
   };
   /** サボり1秒の得点は perSecPerLevel × レベル */
   score: { perSecPerLevel: number };
-  /** ギリギリ回避。within は、仕事に戻ってからドアが開くまでの秒数の上限、worth は「サボり何秒分の得点か」 */
+  /** ギリギリ回避。within は、仕事に戻ってからドアが開くまでの秒数の上限、worth は「サボり何秒分の得点か」、heal は体力の回復量 */
   dodge: {
     /** 直前に短く押すだけの稼ぎを防ぐため、これだけ続けてサボっていた場合に限る */
     minSlack: number;
-    god: { within: number; worth: number };
-    close: { within: number; worth: number };
+    god: { within: number; worth: number; heal: number };
+    close: { within: number; worth: number; heal: number };
+    /** 神回避が続くと得点が2倍、3倍……になる。その上限 */
+    maxStreak: number;
   };
   /** 要素 i は Lv.(i+1) の条件と踊る同僚の人数 */
   levels: readonly { minScore: number; dancers: number }[];
@@ -60,7 +62,7 @@ export const BALANCE: Balance = {
   },
   gauge: { max: 100, workDrainPerSec: 1, workDrainPerLevel: 0.35, recoverDelay: 2, recoverPerSec: 2 },
   score: { perSecPerLevel: 10 },
-  dodge: { minSlack: 1, god: { within: 0.5, worth: 5 }, close: { within: 1, worth: 2 } },
+  dodge: { minSlack: 1, god: { within: 0.5, worth: 5, heal: 40 }, close: { within: 1, worth: 2, heal: 0 }, maxStreak: 5 },
   levels: [
     { minScore: 0, dancers: 0 },
     { minScore: 10, dancers: 1 },
@@ -81,6 +83,5 @@ export const BALANCE: Balance = {
 export const LEVEL_CHAOS = 4;
 export const LEVEL_DISCO = 5;
 export const LEVEL_CLUB = 6;
-export const BPM = 126;
 /** 仕事に戻るときの高速移動にかかる秒数。見た目と音だけで、判定は離した瞬間に終わっている */
 export const DASH_TIME = 0.3;

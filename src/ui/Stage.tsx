@@ -48,7 +48,7 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
     let id = 0;
     return session.onCue((cue) => {
       if (cue.type === 'sun') setPops([{ id: ++id, ...cue }]);
-      if (cue.type === 'dodge') setPops([{ id: ++id, ...cue }]);
+      if (cue.type === 'dodge' || cue.type === 'track') setPops([{ id: ++id, ...cue }]);
       if (cue.type === 'footstep') setPops((p) => [...p.slice(-3), { id: ++id, ...cue }]);
     });
   }, [session]);
@@ -61,8 +61,11 @@ export function Stage({ session, silent, playing }: { session: Session; silent: 
           p.type === 'dodge' ? (
             <span key={`dodge${p.id}`} className="pop-dodge" data-rank={p.rank} role="status">
               {p.rank === 'god' ? '神回避！！' : '危なかった……！！'}
-              <b>+{p.points}</b>
+              <b>{p.streak > 1 && `${p.streak}連続 `}+{p.points.toLocaleString()}</b>
+              {p.heal > 0 && <small>体力 +{p.heal}</small>}
             </span>
+          ) : p.type === 'track' ? (
+            <span key={`track${p.id}`} className="pop-dodge" role="status">♪ {p.title}</span>
           ) : p.type === 'sun' ? (
             <span key={`sun${p.id}`} className="pop-sun">スンッ</span>
           ) : silent && p.type === 'footstep' ? (
