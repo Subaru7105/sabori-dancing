@@ -331,6 +331,47 @@ test('称号に届くと、過労でも前向きな結果になる', async ({ pa
   await expect(card.getByText('「サボり達人」まで あと 6,800点')).toBeVisible();
 });
 
+test('描画機能を打ち切られても、絵を作り直して遊び続けられる', async ({ page }) => {
+  await finish(page);
+  const gl = (lose: boolean) => page.evaluate((lose) => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas');
+    const ctx = canvas?.getContext('webgl2') ?? canvas?.getContext('webgl');
+    if (lose) ctx!.getExtension('WEBGL_lose_context')!.loseContext();
+    return ctx ? ctx.isContextLost() : null;
+  }, lose);
+  expect(await gl(true)).toBe(true);
+  await page.getByRole('button', { name: 'もう一度' }).click();
+  await expect.poll(() => gl(false), { timeout: 6000 }).toBe(false);
+  await expect(page.locator('.stage canvas')).toHaveCount(1);
+});
+
+test('前のプレイの文字が、次のプレイに残らない', async ({ page }) => {
+  await toAway(page);
+  await page.evaluate(() => { window.__session!.press(); window.__session!.release(); });
+  await expect(page.locator('.pop-sun')).toHaveCount(1);
+  await finish(page);
+  await page.getByRole('button', { name: 'もう一度' }).click();
+  await expect(page.getByTestId('score')).toHaveText('0');
+  await expect(page.locator('.pop-sun')).toHaveCount(0);
+});
+
+test('更新前の古いページが消えたファイルを読んでも自動で取り直し、続くときは知らせる', async ({ page }) => {
+  let broken = 1;
+  await page.route('**/src/main.tsx*', (route) => (broken-- > 0 ? route.fulfill({ status: 404 }) : route.continue()));
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '出勤する' })).toBeVisible();
+
+  broken = 99;
+  await page.goto('/');
+  await expect(page.getByText('画面を表示できませんでした')).toBeVisible();
+  broken = 0;
+  await page.getByRole('button', { name: '読み込み直す' }).click();
+  await expect(page.getByRole('button', { name: '出勤する' })).toBeVisible();
+  const seen = (page as Page & { errors: string[] }).errors;
+  expect(seen.every((e) => e.includes('404'))).toBe(true);
+  seen.length = 0;
+});
+
 test('ゲーム本体の読み込みに一度失敗しても自動で復帰し、続くときは知らせる', async ({ page }) => {
   let broken = 1;
   await page.route('**/render/stage.ts*', (route) => (broken-- > 0 ? route.abort() : route.continue()));

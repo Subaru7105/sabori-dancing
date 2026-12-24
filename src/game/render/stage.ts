@@ -623,7 +623,31 @@ class Office extends Phaser.Scene {
   }
 }
 
+/** 描画機能を失ってから、作り直すまでの猶予（ミリ秒）。その間にブラウザが戻せば、そのまま続ける */
+const LOST_CHECK = 1000;
+
 export const createStage: CreateStage = (parent, source, theme) => {
+  let destroy = open(parent, source, theme);
+  let lost = false;
+  // スマートフォンはメモリ不足や画面の切り替えで WebGL を打ち切り、戻さないことがある。通知が来ない場合もあるので見に行く
+  const watch = setInterval(() => {
+    if (document.hidden) return;
+    const canvas = parent.querySelector('canvas');
+    const gl = canvas?.getContext('webgl2') ?? canvas?.getContext('webgl');
+    const now = gl?.isContextLost() ?? false;
+    if (now && lost) {
+      destroy();
+      destroy = open(parent, source, theme);
+    }
+    lost = now && !lost;
+  }, LOST_CHECK);
+  return () => {
+    clearInterval(watch);
+    destroy();
+  };
+};
+
+const open: CreateStage = (parent, source, theme) => {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,

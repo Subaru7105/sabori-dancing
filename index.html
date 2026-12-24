@@ -11,6 +11,25 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>SABORI DANCING</title>
+    <script>
+      // 何も表示されないまま止まるのを防ぐ。更新前の古いページが、消えたファイルを読みに行ったときは自動で取り直す。
+      // 本体が読めないときのための処理なので、本体とは分けてここに書く
+      addEventListener('error', function (e) {
+        var file = e.target && (e.target.src || e.target.href);
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && root.childElementCount) return;
+          var key = 'sabori-office:recovered';
+          try {
+            if (file && Date.now() - Number(sessionStorage.getItem(key)) > 30000) {
+              sessionStorage.setItem(key, String(Date.now()));
+              return location.reload();
+            }
+          } catch (_) { /* 記録できない環境では、読み直しを繰り返さないようにする */ }
+          document.body.innerHTML = '<div id="broken" role="alert" style="height:100vh;display:grid;place-content:center;gap:16px;text-align:center;color:#f7ecd6;background:#2b2233;font:16px/1.6 sans-serif"><p>画面を表示できませんでした。</p><button type="button" onclick="location.reload()" style="font:inherit;min-height:48px">読み込み直す</button></div>';
+        }, 100);
+      }, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>
