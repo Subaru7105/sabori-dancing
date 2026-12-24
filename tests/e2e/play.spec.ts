@@ -121,6 +121,16 @@ test('サボったままドアが開くと結果が出て、もう一度遊べ�
   await expect(page.getByText('上司に見つかった！')).toBeVisible({ timeout: 5000 });
   await page.mouse.up();
   expect(Number((await page.getByTestId('final').textContent())!.replace(',', ''))).toBeGreaterThan(50);
+  // 廊下の小窓が、結果画面の上に重ならない
+  expect(await page.evaluate(() => {
+    const { left, top, width, height } = document.querySelector('.hallway')!.getBoundingClientRect();
+    // 小窓は押しても反応しない設定なので、重なりを調べる間だけ反応させる
+    const hall = document.querySelector<HTMLElement>('.hallway')!;
+    hall.style.pointerEvents = 'auto';
+    const front = document.elementFromPoint(left + width / 2, top + height / 2);
+    hall.style.pointerEvents = '';
+    return front?.closest('.overlay') !== null;
+  })).toBe(true);
   const share = page.getByRole('link', { name: 'Xに投稿する' });
   await expect(share).toBeInViewport({ ratio: 1 });
   expect(decodeURIComponent((await share.getAttribute('href'))!)).toContain(`Lv.${await page.evaluate(() => window.__session!.getUi().level)}`);

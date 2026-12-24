@@ -104,6 +104,10 @@ describe('Session', () => {
   it('タイトルではタップで再生とミュートが切り替わり、出勤すると止まる', () => {
     const { s, log } = setup();
     expect(s.getUi().titleMusic).toBe(false);
+    for (let i = 0; i < 100; i++) {
+      s.tick(0.1);
+      expect(s.view().slacking).toBe(false);
+    }
     s.toggleTitle();
     expect(log.slice(-3)).toEqual(['unlock', 'setTrack:"disco"', 'startMusic:1']);
     expect(s.getUi().titleMusic).toBe(true);
@@ -111,6 +115,7 @@ describe('Session', () => {
     s.toggleTitle();
     expect(log.at(-1)).toBe('stopMusic');
     expect(s.getUi().titleMusic).toBe(false);
+    expect(s.view().slacking).toBe(false);
     s.toggleTitle();
     expect(s.getUi().titleMusic).toBe(true);
     s.start();

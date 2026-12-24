@@ -54,7 +54,6 @@ export class Session implements StageSource {
   private overTime = 0;
   /** 過労で倒れたとき、上司を直前の場所に留めておくための控え */
   private lastView: StageView | null = null;
-  private titleTime = 0;
   /** タイトルのBGMを自分で止めた。戻ってきても勝手に鳴らさない */
   private titleMuted = false;
   /** 最後に人数の節目を祝ったときの人数 */
@@ -138,7 +137,6 @@ export class Session implements StageSource {
     this.audio.stopMusic();
     this.audio.setDucked(false);
     this.engine = null;
-    this.titleTime = 0;
     this.patch({ screen: 'title', paused: false, titleMusic: false });
     if (!this.titleMuted) this.playTitle();
   }
@@ -228,11 +226,7 @@ export class Session implements StageSource {
 
   // ---- 進行 ----
   tick(dt: number) {
-    if (this.ui.paused) return;
-    if (!this.engine) {
-      this.titleTime += dt;
-      return;
-    }
+    if (this.ui.paused || !this.engine) return;
     this.engine.update(dt);
     if (this.engine.state.over) {
       this.overTime += dt;
@@ -245,9 +239,9 @@ export class Session implements StageSource {
 
   view(): StageView {
     if (!this.engine) {
-      // タイトル画面の見本: 仕事 → パーティー → スンッ を繰り返す。BGMが流れたら踊り続ける
+      // タイトル画面では、BGMが流れている間だけ全員で踊る
       return {
-        boss: 'out', progress: 0, slacking: this.ui.titleMusic || this.titleTime % 7 > 3, party: CREW_MAX + 1,
+        boss: 'out', progress: 0, slacking: this.ui.titleMusic, party: CREW_MAX + 1,
         closeness: null, atDoor: false, collapsed: false, paused: false, bpm: trackOf(this.ui.titleTrack).bpm,
       };
     }
