@@ -22,7 +22,7 @@ export function NameForm({ initial, action, busy, onSubmit }: Props) {
   return (
     <form className="name-form" onSubmit={submit}>
       <label htmlFor={id}>{t.nickname(NAME_MAX)}</label>
-      <input id={id} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="nickname" enterKeyHint="done" />
+      <input id={id} value={value} onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} autoComplete="nickname" enterKeyHint="done" />
       <button type="submit" disabled={!name || busy}>{busy ? t.sending : action}</button>
     </form>
   );

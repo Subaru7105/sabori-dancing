@@ -17,7 +17,7 @@ export function ResultPanel({ session, ui, onRanking }: { session: Session; ui: 
         <span className="stamp" data-title={title !== null}>{title?.name[t.lang] ?? (ui.over === 'overwork' ? theme.exhausted.stamp : t.caughtStamp)}</span>
         <h2>{ending(ui)}</h2>
         <dl>
-          <div className="final"><dt>{t.finalScore}</dt><dd data-testid="final">{ui.score.toLocaleString()}</dd></div>
+          <div className="final"><dt>{t.finalScore}</dt><dd data-testid="final" data-long={ui.score >= 1e6}>{ui.score.toLocaleString()}</dd></div>
           <div><dt>{t.finalLevel}</dt><dd>Lv.{ui.level} {moodName(theme, ui.returns)}</dd></div>
           <div><dt>{t.best}</dt><dd>{ui.best.toLocaleString()}{ui.newBest && <em>{t.newBest}</em>}</dd></div>
         </dl>

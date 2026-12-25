@@ -81,8 +81,8 @@ export class GameEngine {
   }
 
   private tickPlayer(dt: number): void {
-    const { player, gauge, score, returns } = this.state;
-    if (player === 'WORKING') return drainGauge(gauge, this.cfg.gauge, score.level, returns, dt);
+    const { player, gauge, score } = this.state;
+    if (player === 'WORKING') return drainGauge(gauge, this.cfg.gauge, score.level, dt);
     recoverGauge(gauge, this.cfg.gauge, dt);
     this.gain(pointsPerSec(score.level, this.cfg) * dt);
   }

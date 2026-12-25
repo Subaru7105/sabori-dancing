@@ -9,7 +9,7 @@ export function Hud({ session, ui }: { session: Session; ui: UiState }) {
     <div className="hud">
       <div className="hud-score">
         <span className="label">{t.slack}</span>
-        <output className="score" data-testid="score">{ui.score.toLocaleString()}</output>
+        <output className="score" data-long={ui.score >= 1e6} data-testid="score">{ui.score.toLocaleString()}</output>
         <span className="best">{t.best} {ui.best.toLocaleString()}</span>
       </div>
       <div className="hud-gauge" data-low={ui.gauge <= 25}>

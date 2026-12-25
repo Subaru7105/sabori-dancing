@@ -51,14 +51,13 @@ export class Ranking {
     rpc('record_activity', { p_player: this.player, p_play: play }).catch(() => {});
   }
 
-  async submit(name: string, score: number): Promise<SubmitResult> {
+  /** guest は、まだ名前を決めていない人に付ける仮の名前。番号を足して見分けられるようにする */
+  async submit(guest: string, score: number): Promise<SubmitResult> {
+    if (!this.name) this.remember(`${guest}${Math.floor(1000 + Math.random() * 9000)}`);
+    const { name } = this;
     const run = await this.run;
     if (!run) throw new Error('開始の記録がありません');
-    const result = await rpc<SubmitResult>('submit_score', {
-      p_run: run, p_player: this.player, p_name: name, p_score: score,
-    });
-    this.remember(name);
-    return result;
+    return rpc<SubmitResult>('submit_score', { p_run: run, p_player: this.player, p_name: name, p_score: score });
   }
 
   fetch(): Promise<RankingData> {

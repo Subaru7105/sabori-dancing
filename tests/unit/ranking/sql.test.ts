@@ -34,6 +34,7 @@ beforeAll(async () => {
   await db.exec('create role anon; create role authenticated;');
   await db.exec(readFileSync('supabase/migrations/20261224000000_ranking.sql', 'utf8'));
   const results = await db.exec(readFileSync('supabase/migrations/20261224010000_stats.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261225000000_endless.sql', 'utf8'));
   adminKey = Object.values(results.at(-1)!.rows[0])[0] as string;
 }, 60_000);
 beforeEach(() => asOwner('truncate ranking.runs, ranking.scores, ranking.visits'));
@@ -79,9 +80,10 @@ describe('ランキングのDB', () => {
 
   it('プレイ時間に見合わないスコアを拒否する', async () => {
     await expect(submit(A, 'あ', 5000, 10)).rejects.toThrow('invalid score');
-    await expect(submit(A, 'あ', 100_000, 20_000)).rejects.toThrow('invalid score');
+    await expect(submit(A, 'あ', 100_000, 100)).rejects.toThrow('invalid score');
     await expect(submit(A, 'あ', 0)).rejects.toThrow('invalid score');
     expect((await ranking()).top).toEqual([]);
+    expect(await submit(A, 'あ', 1_000_000, 900)).toEqual({ rank: 1, best: 1_000_000 });
   });
 
   it.each([['', '空'], ['   ', '空白だけ'], ['\u200b\u202e', '見えない文字だけ'], ['1234567890123', '13文字']])('名前 %j を拒否する (%s)', async (name) => {
@@ -165,20 +167,18 @@ describe('得点の上限', () => {
     for (const level of [1, 2, 3, 4, 5, 6, 7, 12, 30]) expect(await ask('points_after', secondsAt(level))).toBeCloseTo(minScoreOf(level, BALANCE), 6);
   });
 
-  it('上手に遊んでも、正当なスコアは拒否されない', async () => {
-    let longest = 0;
-    for (let seed = 1; seed <= 60; seed++) {
+  it('上手に長く遊んでも、正当なスコアは拒否されない', async () => {
+    for (let seed = 1; seed <= 20; seed++) {
       // 足音のぎりぎりまで粘り、神回避を取り続ける
       const { g, s } = setup(seededRng(seed));
-      let sec = 0;
-      for (; !s.over; sec += 1 / 60) {
+      for (let i = 1; i <= 1200 * 60; i++) {
         if (s.boss.phase === 'RETURN_WARNING' && s.boss.duration - s.boss.elapsed < 0.05) g.release();
         else if (g.canSlack) g.press();
         g.update(1 / 60);
+        const sec = i / 60;
+        if (sec % 20 === 0) expect(s.score.points).toBeLessThanOrEqual(await max(sec));
       }
-      longest = Math.max(longest, sec);
-      expect(s.score.points).toBeLessThanOrEqual(await max(sec));
+      expect(s.over).toBeNull();
     }
-    expect(longest).toBeLessThan(180);
-  });
+  }, 30_000);
 });

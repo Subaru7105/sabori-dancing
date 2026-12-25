@@ -106,6 +106,10 @@ test('タブを隠すと一時停止し、戻るまで進まない', async ({ pa
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect(page.getByRole('dialog', { name: '一時停止' })).toBeVisible();
+  // カードがオフィスを隠さない。まんなかが見えていればよい
+  const card = (await page.locator('.card').boundingBox())!;
+  const stage = (await page.locator('.stage').boundingBox())!;
+  expect(card.y).toBeGreaterThan(stage.y + stage.height / 2);
   await page.getByRole('button', { name: '仕事に戻る' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -164,21 +168,27 @@ test('操作部がオフィスを隠さず、画面からはみ出さない', as
   expect(button.height).toBeGreaterThanOrEqual(80);
 });
 
-test('初回は名前を入れて登録し、次からは自動で送られる', async ({ page }) => {
+test('初めてでも仮の名前で自動的に登録され、結果画面で名前を変えられる', async ({ page }) => {
   await finish(page);
-  const button = page.getByRole('button', { name: 'ランキングに登録' });
-  await expect(button).toBeDisabled();
-  await page.getByLabel(/ニックネーム/).fill('  サボり 王 ');
-  await button.click();
   await expect(page.getByText('現在 12位')).toBeVisible();
   const score = await page.evaluate(() => window.__session!.getUi().score);
-  expect(calls.at(-1)).toMatchObject({ fn: 'submit_score', body: { p_name: 'サボり 王', p_score: score, p_run: '11111111-1111-4111-8111-111111111111' } });
+  const { fn, body } = calls.at(-1)!;
+  expect(fn).toBe('submit_score');
+  expect(body).toMatchObject({ p_score: score, p_run: '11111111-1111-4111-8111-111111111111' });
+  expect(body.p_name).toMatch(/^名無しサボり\d{4}$/);
+  await expect(page.getByText(`「${body.p_name}」で登録しました`)).toBeVisible();
 
   await page.getByRole('button', { name: 'もう一度' }).click();
   await finish(page);
   await expect(page.getByText('現在 12位')).toBeVisible();
-  expect(calls.filter((c) => c.fn === 'submit_score')).toHaveLength(2);
+  expect(calls.filter((c) => c.fn === 'submit_score').map((c) => c.body.p_name)).toEqual([body.p_name, body.p_name]);
   expect(calls.filter((c) => c.fn === 'start_run')).toHaveLength(2);
+
+  await page.getByRole('button', { name: '名前を変える' }).click();
+  await page.getByLabel(/ニックネーム/).fill('  サボり 王 ');
+  await page.getByRole('button', { name: '名前を変える' }).click();
+  await expect(page.getByText('「サボり 王」で登録しました')).toBeVisible();
+  expect(calls.at(-1)).toMatchObject({ fn: 'rename_player', body: { p_name: 'サボり 王' } });
 });
 
 test('ランキングを開くと上位と圏外の自分が見え、名前を変えられる', async ({ page }) => {
@@ -200,8 +210,6 @@ test('ランキングを開くと上位と圏外の自分が見え、名前を�
 test('通信に失敗しても遊べて、登録は送り直せる', async ({ page }) => {
   failing = { submit_score: 500, get_ranking: 500 };
   await finish(page);
-  await page.getByLabel(/ニックネーム/).fill('わたし');
-  await page.getByRole('button', { name: 'ランキングに登録' }).click();
   await expect(page.getByText('登録できませんでした')).toBeVisible();
   await page.getByRole('button', { name: 'ランキング', exact: true }).click();
   await expect(page.getByText('読み込めませんでした')).toBeVisible();
@@ -221,10 +229,10 @@ test('縦向きのスマートフォンでは、桁が増えてもスコア・�
   test.skip(!isMobile, 'スマートフォンのみ');
   await page.evaluate(() => {
     const { score } = window.__session!.engine!.state;
-    score.points = 123456;
-    score.level = 88;
+    score.points = 12345678;
+    score.level = 888;
   });
-  await expect(page.getByTestId('score')).toHaveText('123,456');
+  await expect(page.getByTestId('score')).toHaveText('12,345,678');
   const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
   const [score, gauge, level, pause] = [await box('.hud-score'), await box('.hud-gauge'), await box('.hud-level'), await box('.pause')];
   const width = page.viewportSize()!.width;

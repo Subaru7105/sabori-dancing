@@ -29,8 +29,8 @@ export interface Balance {
     workDrainPerSec: number;
     /** レベルが1上がるごとに、1秒あたりの減りに足す量 */
     workDrainPerLevel: number;
-    /** 全員そろったあと、上司が戻るごとに足す量。パーティーを頂点に、誰もがほどなく終わるようにする */
-    encoreDrainPerReturn: number;
+    /** 減り方の上限。神回避を続ければ、レベルがいくつでも体力が持つ値にする */
+    workDrainMax: number;
     /** サボり始めてから回復が始まるまで */
     recoverDelay: number;
     recoverPerSec: number;
@@ -68,7 +68,7 @@ export const BALANCE: Balance = {
     warningGrace: [2, 1.5, 1],
     entering: 2.2,
   },
-  gauge: { max: 100, workDrainPerSec: 1, workDrainPerLevel: 0.17, encoreDrainPerReturn: 10, recoverDelay: 2, recoverPerSec: 2 },
+  gauge: { max: 100, workDrainPerSec: 1, workDrainPerLevel: 0.17, workDrainMax: 5, recoverDelay: 2, recoverPerSec: 2 },
   score: { perSecPerLevel: 10 },
   dodge: { minSlack: 1, god: { within: 0.5, worth: 5, heal: 40 }, close: { within: 1, worth: 2, heal: 0 }, maxStreak: 5 },
   levels: [
