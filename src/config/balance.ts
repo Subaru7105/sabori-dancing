@@ -83,8 +83,10 @@ export interface Balance {
   };
 }
 
-/** 足音に慣れるための回数。この間は長く単純な型だけを使い、離しどきを文字でも教える */
+/** 足音に慣れるための回数。この間は長い型を使い、離しどきを文字でも教える */
 export const LESSONS = 3;
+/** 上司がこの回数戻ったら、だんだん速くなる足音をやめ、不規則な足音に変える。同僚が全員そろう頃 */
+export const IRREGULAR = 7;
 
 export const BALANCE: Balance = {
   time: {
@@ -113,19 +115,19 @@ export const BALANCE: Balance = {
     near: [6, 3],
     loudness: [0.3, 0.6, 1],
     phrases: [
-      { from: 0, until: 2, steps: [0, 2, 4, 6, 8, 9, 10], door: 12 },
-      { from: 2, until: LESSONS, steps: [0, 2, 4, 6, 7, 8], door: 10 },
-      // コツ・コツ・コツコツコツ
-      { from: LESSONS, steps: [0, 2, 4, 5, 6], door: 8 },
-      // 最後に駆け込む
-      { from: 4, steps: [0, 2, 4, 5, 5.5, 6], door: 8 },
+      // だんだん速くなる。コツ……コツ、コツ、コツ、コツコツコツ
+      { from: 0, until: 2, steps: [0, 2, 4, 6, 7, 8, 9, 9.5, 10], door: 12 },
+      { from: 2, until: LESSONS, steps: [0, 2, 4, 5, 6, 7, 7.5, 8], door: 10 },
+      { from: LESSONS, until: IRREGULAR, steps: [0, 2, 3, 4, 5, 5.5, 6], door: 8 },
+      // 間をためて、最後に駆け込む
+      { from: IRREGULAR, steps: [0, 2, 4, 5, 5.5, 6], door: 8 },
       // 跳ねる
-      { from: 5, steps: [0, 1.5, 3, 4.5, 6], door: 8 },
+      { from: IRREGULAR, steps: [0, 1.5, 3, 4.5, 6], door: 8 },
       // 途中で立ち止まる
-      { from: 7, steps: [0, 1, 2, 5, 5.5, 6], door: 8 },
+      { from: IRREGULAR, steps: [0, 1, 2, 5, 5.5, 6], door: 8 },
     ],
-    dash: { from: 6, chance: 0.3, away: [1, 1.6], phrase: { from: 0, steps: [0, 0.5, 1, 1.5, 2], door: 4 } },
-    feint: { from: 8, chance: 0.3, away: [1.5, 3], phrase: { from: 0, steps: [0, 1, 2, 3, 5, 6, 7], door: 8, turn: 3 } },
+    dash: { from: 9, chance: 0.3, away: [1, 1.6], phrase: { from: 0, steps: [0, 0.5, 1, 1.5, 2], door: 4 } },
+    feint: { from: 11, chance: 0.3, away: [1.5, 3], phrase: { from: 0, steps: [0, 1, 2, 3, 5, 6, 7], door: 8, turn: 3 } },
   },
 };
 

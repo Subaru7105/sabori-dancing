@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, LESSONS } from '../../../src/config/balance';
+import { BALANCE, IRREGULAR, LESSONS } from '../../../src/config/balance';
 import { TRACKS } from '../../../src/config/tracks';
 import { pickPhrase, planWarning } from '../../../src/game/systems/footsteps';
 import { FRAME, setup, TEMPO } from './helpers';
@@ -31,13 +31,23 @@ describe('足音の型', () => {
     }
   });
 
-  it('慣れるまでは長い型で、1回ごとに縮み、その後は型が増えていく', () => {
+  it('慣れるまでは長い型で、決めた回数を超えると不規則な型に切り替わる', () => {
     const doors = (returns: number) => [0, 0.5, 0.999].map((r) => pickPhrase(cfg, returns, () => r).door);
     expect(doors(0)).toEqual([12, 12, 12]);
     expect(doors(2)).toEqual([10, 10, 10]);
     expect(doors(LESSONS)).toEqual([8, 8, 8]);
     const kinds = (returns: number) => new Set(Array.from({ length: 50 }, (_, i) => pickPhrase(cfg, returns, () => i / 50))).size;
-    expect([3, 4, 5, 6, 7, 99].map(kinds)).toEqual([1, 2, 3, 3, 4, 4]);
+    expect([0, LESSONS, IRREGULAR - 1, IRREGULAR, 99].map(kinds)).toEqual([1, 1, 1, 3, 3]);
+  });
+
+  it('不規則になるまでの足音は、間隔が縮む一方で、広がらない', () => {
+    for (let returns = 0; returns < IRREGULAR; returns++) {
+      const { steps } = pickPhrase(cfg, returns, () => 0);
+      const gaps = steps.slice(1).map((at, i) => at - steps[i]);
+      expect(gaps).toEqual([...gaps].sort((a, b) => b - a));
+      expect([gaps[0], gaps.at(-1)]).toEqual([2, 0.5]);
+    }
+    expect(Math.min(cfg.dash.from, cfg.feint.from)).toBeGreaterThan(IRREGULAR);
   });
 });
 
