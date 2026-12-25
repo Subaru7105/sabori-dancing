@@ -1,6 +1,24 @@
 /** ゲームバランスの数値はすべてここで管理する。時間の単位は秒。 */
 export type Range = readonly [min: number, max: number];
 
+export interface Phrase {
+  from: number;
+  until?: number;
+  steps: readonly number[];
+  door: number;
+  /** フェイントで、何歩目を最後に引き返すか。0から数える */
+  turn?: number;
+}
+
+/** 不意打ち。from 回戻ったあとから、chance の確率で起きる */
+interface Surprise {
+  from: number;
+  chance: number;
+  /** ドアの外にいる秒数 */
+  away: Range;
+  phrase: Phrase;
+}
+
 export interface Balance {
   time: {
     /** 開始の合図からゲームが動き出すまで */
@@ -57,7 +75,11 @@ export interface Balance {
      * 足音の型。steps は足音を鳴らす拍、door はドアが開く拍、from と until は上司が何回戻ったあとに使うか。
      * どの型も「最後の1歩 → 1拍休み → ドア」で終わらせ、休みで離せばよいと耳で覚えられるようにする
      */
-    phrases: readonly { from: number; until?: number; steps: readonly number[]; door: number }[];
+    phrases: readonly Phrase[];
+    /** ドアを出てすぐ、駆け足で戻ってくる。続けては起きない */
+    dash: Surprise;
+    /** 途中まで来て引き返す。away 秒後に、あらためて本物の予告が来る。一番大きい足音までは鳴らさないので、耳で見破れる */
+    feint: Surprise;
   };
 }
 
@@ -102,6 +124,8 @@ export const BALANCE: Balance = {
       // 途中で立ち止まる
       { from: 7, steps: [0, 1, 2, 5, 5.5, 6], door: 8 },
     ],
+    dash: { from: 6, chance: 0.3, away: [1, 1.6], phrase: { from: 0, steps: [0, 0.5, 1, 1.5, 2], door: 4 } },
+    feint: { from: 8, chance: 0.3, away: [1.5, 3], phrase: { from: 0, steps: [0, 1, 2, 3, 5, 6, 7], door: 8, turn: 3 } },
   },
 };
 

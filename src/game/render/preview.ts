@@ -35,6 +35,7 @@ if (q.has('sheet')) {
     party: Number(q.get('party') ?? 1),
     closeness: q.has('closeness') ? Number(q.get('closeness')) : null,
     atDoor: q.get('atDoor') === '1',
+    retreating: false,
     collapsed: q.get('collapsed') === '1',
     paused: q.get('paused') === '1',
     bpm: Number(q.get('bpm') ?? 126),

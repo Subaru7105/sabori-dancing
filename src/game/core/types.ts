@@ -54,6 +54,8 @@ export interface Footstep {
   /** 1=遠い 2=近づく 3=かなり近い */
   stage: number;
   loudness: number;
+  /** 廊下のどこにいるか。0=端 1=ドアの前 */
+  near: number;
 }
 
 /** 上司が戻ってくる予告。始まった時点で、終わりまでの足音がすべて決まっている */
@@ -61,6 +63,8 @@ export interface Warning {
   beat: number;
   steps: readonly Footstep[];
   duration: number;
+  /** ドアを開けずに引き返す */
+  feint: boolean;
 }
 
 export interface GameState {
@@ -82,6 +86,8 @@ export type GameEvent =
   | { type: 'slackStop' }
   | { type: 'levelUp'; level: SlackingLevel }
   | { type: 'footstep'; stage: number }
+  /** 上司が途中で引き返し始めた */
+  | { type: 'feint' }
   /** streak: 神回避が何回続いたか。close では 0 */
   | { type: 'dodge'; rank: DodgeRank; points: number; heal: number; streak: number }
   | { type: 'gameOver'; reason: GameOverReason };

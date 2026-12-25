@@ -3,7 +3,7 @@ import type { StageView } from '../../../src/game/contracts';
 import { HALL_DOOR, HALL_FAR, walk } from '../../../src/game/render/hallway';
 
 const view = (v: Partial<StageView>): StageView => ({
-  boss: 'out', progress: 0, slacking: false, party: 1, closeness: null, atDoor: false, collapsed: false, paused: false, bpm: 126, ...v,
+  boss: 'out', progress: 0, slacking: false, party: 1, closeness: null, atDoor: false, retreating: false, collapsed: false, paused: false, bpm: 126, ...v,
 });
 
 describe('廊下の小窓', () => {
@@ -25,5 +25,6 @@ describe('廊下の小窓', () => {
     expect(xs.every((w) => w.visible && w.pose === 'coming')).toBe(true);
     expect(xs.map((w) => w.x)).toEqual([...xs.map((w) => w.x)].sort((a, b) => a - b));
     expect(walk(view({ closeness: 1, atDoor: true }), 0, 0.1)).toMatchObject({ x: HALL_DOOR, pose: 'atDoor' });
+    expect(walk(view({ closeness: 0.4, retreating: true }), 0, 0.1)).toMatchObject({ visible: true, pose: 'leaving' });
   });
 });

@@ -36,7 +36,7 @@ export function walk(v: StageView, x: number, dt: number): Walker {
   if (v.boss === 'out') {
     // 1歩目の足音と同時に端から顔を出し、近づくほど早足になる
     const k = v.atDoor ? 1 : (v.closeness ?? 0) ** 1.25;
-    return { x: HALL_FAR + 12 + (HALL_DOOR - HALL_FAR - 12) * k, visible: true, pose: v.atDoor ? 'atDoor' : 'coming', doorOpen: false };
+    return { x: HALL_FAR + 12 + (HALL_DOOR - HALL_FAR - 12) * k, visible: true, pose: v.atDoor ? 'atDoor' : v.retreating ? 'leaving' : 'coming', doorOpen: false };
   }
   const doorOpen = v.boss === 'caught' || (v.boss === 'entering' && v.progress < 0.4);
   return { x: HALL_DOOR, visible: false, pose: 'atDoor', doorOpen };

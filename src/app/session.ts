@@ -5,7 +5,7 @@ import { isTheme, THEME_IDS, type ThemeId } from '../config/themes';
 import { isTrack, TRACKS, trackOf, type TrackId } from '../config/tracks';
 import type { AudioPort, StageCue, StageSource, StageView, Volumes } from '../game/contracts';
 import { GameEngine } from '../game/core/engine';
-import type { BossPhase, Footstep, GameEvent, GameOverReason } from '../game/core/types';
+import type { BossPhase, GameEvent, GameOverReason, Warning } from '../game/core/types';
 import type { Ranking } from './ranking';
 import { load, save } from './storage';
 
@@ -55,13 +55,15 @@ function initialLang(): Lang {
   return navigator.language.toLowerCase().startsWith('ja') ? 'ja' : 'en';
 }
 
-/** 足音に合わせて1歩ずつ近づき、最後の1歩でドアノブに手をかける。1歩目が鳴るまでは見えない */
-function approach(steps: readonly Footstep[], elapsed: number): Pick<StageView, 'closeness' | 'atDoor'> {
+/** 足音に合わせて1歩ずつ近づき、最後の1歩でドアノブに手をかける。1歩目が鳴るまでと、引き返しきったあとは見えない */
+function approach({ steps, feint }: Warning, elapsed: number): Pick<StageView, 'closeness' | 'atDoor' | 'retreating'> {
   const now = steps.filter((s) => s.at <= elapsed).length - 1;
-  if (now < 0) return { closeness: null, atDoor: false };
-  const stride = Math.min(1, (elapsed - steps[now].at) / STRIDE);
-  const last = steps.length - 1;
-  return { closeness: now === 0 ? 0 : (now - 1 + stride) / last, atDoor: now === last && stride === 1 };
+  if (now < 0) return { closeness: null, atDoor: false, retreating: false };
+  const { at, near } = steps[now];
+  const from = steps[now - 1]?.near ?? near;
+  const stride = Math.min(1, (elapsed - at) / STRIDE);
+  const done = now === steps.length - 1 && stride === 1;
+  return { closeness: feint && done ? null : from + (near - from) * stride, atDoor: done && !feint, retreating: near < from };
 }
 
 /** ゲームルール・音・画面をつなぐ進行役 */
@@ -280,13 +282,13 @@ export class Session implements StageSource {
       // タイトル画面では、BGMが流れている間だけ全員で踊る
       return {
         boss: 'out', progress: 0, slacking: this.ui.titleMusic, party: CREW_MAX + 1,
-        closeness: null, atDoor: false, collapsed: false, paused: false, bpm: trackOf(this.ui.titleTrack).bpm,
+        closeness: null, atDoor: false, retreating: false, collapsed: false, paused: false, bpm: trackOf(this.ui.titleTrack).bpm,
       };
     }
     const { player, over } = this.engine.state;
     const base = {
       slacking: player === 'SLACKING', party: this.crew + 1,
-      closeness: null, atDoor: false, collapsed: over === 'overwork', paused: this.ui.paused,
+      closeness: null, atDoor: false, retreating: false, collapsed: over === 'overwork', paused: this.ui.paused,
       bpm: trackOf(this.ui.track).bpm,
     };
     if (over === 'caught') return { ...base, boss: 'caught', progress: Math.min(1, this.overTime / 0.5) };
@@ -303,7 +305,7 @@ export class Session implements StageSource {
           ? { ...base, boss: 'out', progress: 0 }
           : { ...base, boss: 'leaving', progress: Math.min(1, boss.elapsed / BALANCE.time.leaving) };
       case 'RETURN_WARNING':
-        return { ...base, boss: 'out', progress: 0, ...approach(warning!.steps, boss.elapsed) };
+        return { ...base, boss: 'out', progress: 0, ...approach(warning!, boss.elapsed) };
       case 'BOSS_ENTERING':
         return { ...base, boss: 'entering', progress };
       default:
@@ -347,11 +349,16 @@ export class Session implements StageSource {
       case 'footstep':
         this.cue({ type: 'footstep', stage: e.stage });
         break;
+      case 'feint':
+        this.cue(e);
+        break;
       case 'phase':
         if (e.phase === 'RETURN_WARNING') {
           this.audio.setDucked(true);
           for (const s of this.engine!.state.warning!.steps) this.audio.footstep(s.loudness, s.at);
         }
+        // フェイントが終わったときも、ここでBGMが戻る
+        if (e.phase === 'BOSS_AWAY') this.audio.setDucked(false);
         if (e.phase === 'BOSS_ENTERING') {
           this.audio.setDucked(false);
           this.audio.doorOpen();

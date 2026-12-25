@@ -108,7 +108,7 @@ function Pops({ session, silent, theme }: Pick<Props, 'session' | 'silent' | 'th
     let id = 0;
     return session.onCue((cue) => {
       if (cue.type === 'sun') setPops([{ id: ++id, ...cue }]);
-      if (cue.type === 'dodge' || cue.type === 'track') setPops([{ id: ++id, ...cue }]);
+      if (cue.type === 'dodge' || cue.type === 'track' || cue.type === 'feint') setPops([{ id: ++id, ...cue }]);
       if (cue.type === 'footstep') setPops((p) => [...p.slice(-3), { id: ++id, ...cue }]);
     });
   }, [session]);
@@ -120,6 +120,8 @@ function Pops({ session, silent, theme }: Pick<Props, 'session' | 'silent' | 'th
         <b>{p.streak > 1 && t.streak(p.streak)}+{p.points.toLocaleString()}</b>
         {p.heal > 0 && <small>{t.stamina} +{p.heal}</small>}
       </span>
+    ) : p.type === 'feint' ? (
+      <span key={`feint${p.id}`} className="pop-dodge" role="status">{t.feint}</span>
     ) : p.type === 'track' ? (
       <span key={`track${p.id}`} className="pop-dodge" role="status">♪ {songTitle(p.track, theme, t.lang)}</span>
     ) : p.type === 'sun' ? (

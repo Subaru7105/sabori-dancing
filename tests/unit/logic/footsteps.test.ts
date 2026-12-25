@@ -8,9 +8,11 @@ const cfg = BALANCE.footsteps;
 const beats = TRACKS.map((t) => [t.id, 60 / t.bpm] as const);
 
 describe('足音の型', () => {
-  it.each(cfg.phrases.map((p) => [p.steps.join(' '), p] as const))('[%s] 近づくほど大きくなり、最後の1歩 → 1拍休み → ドアで終わる', (_, phrase) => {
+  it.each([...cfg.phrases, cfg.dash.phrase].map((p) => [p.steps.join(' '), p] as const))('[%s] 近づくほど大きくなり、最後の1歩 → 1拍休み → ドアで終わる', (_, phrase) => {
     const { steps } = planWarning(phrase, TEMPO, cfg);
-    expect(new Set(steps.map((s) => s.stage))).toEqual(new Set([1, 2, 3]));
+    expect(steps[0].stage).toBeLessThan(3);
+    expect(steps.at(-1)!.stage).toBe(3);
+    expect(steps.at(-1)!.near).toBe(1);
     for (let i = 1; i < steps.length; i++) {
       expect(steps[i].at).toBeGreaterThan(steps[i - 1].at);
       expect(steps[i].loudness).toBeGreaterThanOrEqual(steps[i - 1].loudness);
@@ -20,7 +22,7 @@ describe('足音の型', () => {
   });
 
   it.each(beats)('%s のどの型でも、休みの拍で離せば神回避になり、直前の足音ではならない', (_, beat) => {
-    for (const phrase of cfg.phrases) {
+    for (const phrase of [...cfg.phrases, cfg.dash.phrase]) {
       const { steps, duration } = planWarning(phrase, { beat, position: null }, cfg);
       const left = (duration - steps.at(-1)!.at) / beat;
       expect(left - 1).toBeLessThan(BALANCE.dodge.god.within);
@@ -62,5 +64,76 @@ describe('曲との同期', () => {
       t.g.update(dt);
     }
     expect(t.events.flatMap((e) => (e.type === 'footstep' ? [e.stage] : []))).toEqual(steps.map((s) => s.stage));
+  });
+});
+
+describe('不意打ち', () => {
+  /** 上司が returns 回戻ったあとの、1回の離席を始める */
+  const outing = (returns: number, rng: () => number) => {
+    const t = setup(rng);
+    t.toPhase('BOSS_PRESENT');
+    t.s.returns = returns;
+    t.toAway();
+    return t;
+  };
+
+  it('フェイントは一番大きい足音まで近づかず、遠ざかって終わる', () => {
+    const { steps, feint } = planWarning(cfg.feint.phrase, TEMPO, cfg);
+    expect(feint).toBe(true);
+    expect(Math.max(...steps.map((s) => s.stage))).toBe(2);
+    expect(Math.max(...steps.map((s) => s.near))).toBeLessThan(1);
+    expect(steps.at(-1)).toMatchObject({ stage: 1, near: 0 });
+  });
+
+  it('決めた回数までは起きない', () => {
+    const early = outing(Math.min(cfg.dash.from, cfg.feint.from) - 1, () => 0);
+    expect(early.s.boss.duration).toBe(BALANCE.time.leaving + BALANCE.time.away[0]);
+    early.toPhase('RETURN_WARNING');
+    expect(early.s.warning!.feint).toBe(false);
+  });
+
+  it('即戻りは駆け足で、サボって休みで離せば神回避が取れ、2回は続かない', () => {
+    const t = outing(cfg.dash.from, () => 0);
+    expect(t.s.boss.duration).toBe(BALANCE.time.leaving + cfg.dash.away[0]);
+    t.g.press();
+    t.toPhase('RETURN_WARNING');
+    expect(t.s.warning!.steps).toHaveLength(cfg.dash.phrase.steps.length);
+    t.until(() => t.s.boss.duration - t.s.boss.elapsed <= TEMPO.beat);
+    t.g.release();
+    t.toPhase('BOSS_ENTERING');
+    expect(t.events.filter((e) => e.type === 'dodge')).toMatchObject([{ rank: 'god' }]);
+    t.toAway();
+    expect(t.s.boss.duration).toBeGreaterThan(BALANCE.time.leaving + cfg.dash.away[1]);
+  });
+
+  it('フェイントではドアが開かず、サボり続けられ、そのあと一度だけ本物が来る', () => {
+    // 即戻りだけを外す
+    let first = true;
+    const t = outing(cfg.feint.from, () => (first ? 0.5 : 0));
+    first = false;
+    t.g.press();
+    t.toPhase('RETURN_WARNING');
+    expect(t.s.warning!.feint).toBe(true);
+    t.toPhase('BOSS_AWAY');
+    expect(t.s).toMatchObject({ player: 'SLACKING', over: null, returns: cfg.feint.from, boss: { isOut: true } });
+    expect(t.g.canSlack).toBe(true);
+    t.toPhase('RETURN_WARNING');
+    expect(t.s.warning!.feint).toBe(false);
+    t.toPhase('GAME_OVER');
+    expect(t.s.over).toBe('caught');
+    expect(t.events.filter((e) => e.type === 'feint')).toHaveLength(1);
+    expect(t.events.filter((e) => e.type === 'bossLeft')).toHaveLength(1);
+  });
+
+  it('フェイントにつられて離しただけでは、回避にならない', () => {
+    let first = true;
+    const t = outing(cfg.feint.from, () => (first ? 0.5 : 0));
+    first = false;
+    t.g.press();
+    t.toPhase('RETURN_WARNING');
+    t.until(() => t.s.boss.duration - t.s.boss.elapsed <= TEMPO.beat);
+    t.g.release();
+    t.toPhase('BOSS_ENTERING');
+    expect(t.events.some((e) => e.type === 'dodge')).toBe(false);
   });
 });

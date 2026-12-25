@@ -1,5 +1,5 @@
-import type { Balance } from '../../config/balance';
-import { createBoss, isSlackable, nextPhase } from '../systems/boss';
+import type { Balance, Phrase } from '../../config/balance';
+import { createBoss, isSlackable, nextPhase, pick } from '../systems/boss';
 import { judgeDodge } from '../systems/dodge';
 import { pickPhrase, planWarning } from '../systems/footsteps';
 import { createGauge, drainGauge, healGauge, recoverGauge } from '../systems/gauge';
@@ -18,6 +18,10 @@ export class GameEngine {
   /** 足音の間に仕事へ戻ったとき、ドアが開くまで残っていた拍数 */
   private margin = Infinity;
   private streak = 0;
+  /** 今回の離席は、すぐに戻ってくる */
+  private dashing = false;
+  /** 今回の離席で、もうフェイントをかけた */
+  private feinted = false;
 
   constructor(
     private readonly cfg: Balance,
@@ -109,7 +113,14 @@ export class GameEngine {
   private emitDueFootsteps(): void {
     const { boss, warning } = this.state;
     while (warning && warning.steps[this.heard]?.at <= boss.elapsed) {
-      this.emit({ type: 'footstep', stage: warning.steps[this.heard++].stage });
+      this.emit({ type: 'footstep', stage: warning.steps[this.heard].stage });
+      const previous = warning.steps[this.heard - 1];
+      const turned = warning.feint && previous && warning.steps[this.heard].near < previous.near;
+      if (turned && !this.feinted) {
+        this.feinted = true;
+        this.emit({ type: 'feint' });
+      }
+      this.heard++;
     }
   }
 
@@ -117,7 +128,9 @@ export class GameEngine {
     const current = this.state.boss.phase;
     if (current === 'GAME_OVER') return;
     if (current === 'BOSS_AWAY') return this.warn();
+    if (current === 'RETURN_WARNING' && this.state.warning?.feint) return this.backAway();
     const { phase, duration } = nextPhase(current, this.cfg, this.rng);
+    if (phase === 'BOSS_AWAY') return this.leave(duration);
     this.enter(phase, duration);
     // 見つかる判定は、ドアが開いたこの一度だけ
     if (phase !== 'BOSS_ENTERING') return;
@@ -126,16 +139,41 @@ export class GameEngine {
     this.rewardDodge();
   }
 
-  private warn(): void {
+  private leave(duration: number): void {
+    const { dash } = this.cfg.footsteps;
+    this.dashing = !this.dashing && this.surprised(dash);
+    this.feinted = false;
+    this.enter('BOSS_AWAY', this.dashing ? this.cfg.time.leaving + pick(dash.away, this.rng) : duration);
+  }
+
+  /** フェイントのあと。ドアは閉まったままなので、続けてサボれる */
+  private backAway(): void {
+    const { leaving } = this.cfg.time;
+    this.enter('BOSS_AWAY', leaving + pick(this.cfg.footsteps.feint.away, this.rng), leaving);
+  }
+
+  private surprised({ from, chance }: { from: number; chance: number }): boolean {
+    return this.state.returns >= from && this.rng() < chance;
+  }
+
+  private nextPhrase(): Phrase {
     const { footsteps } = this.cfg;
-    const warning = planWarning(pickPhrase(footsteps, this.state.returns, this.rng), this.tempo(), footsteps);
+    if (this.dashing) return footsteps.dash.phrase;
+    if (!this.feinted && this.surprised(footsteps.feint)) return footsteps.feint.phrase;
+    return pickPhrase(footsteps, this.state.returns, this.rng);
+  }
+
+  private warn(): void {
+    const warning = planWarning(this.nextPhrase(), this.tempo(), this.cfg.footsteps);
     this.state.warning = warning;
     this.heard = 0;
+    // フェイントで離した分を、本物の回避に数えない
+    this.margin = Infinity;
     this.enter('RETURN_WARNING', warning.duration);
   }
 
-  private enter(phase: BossPhase, duration: number): void {
-    Object.assign(this.state.boss, { phase, duration, elapsed: 0, isOut: false });
+  private enter(phase: BossPhase, duration: number, elapsed = 0): void {
+    Object.assign(this.state.boss, { phase, duration, elapsed, isOut: elapsed > 0 });
     this.emit({ type: 'phase', phase });
   }
 

@@ -27,6 +27,6 @@ export function nextPhase(
   }
 }
 
-function pick([min, max]: Range, rng: () => number): number {
+export function pick([min, max]: Range, rng: () => number): number {
   return min + (max - min) * rng();
 }

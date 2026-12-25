@@ -13,6 +13,8 @@ export interface StageView {
   party: number;
   /** 足音の近さ 0..1。予告中でなければ null */
   closeness: number | null;
+  /** フェイントで引き返している */
+  retreating: boolean;
   /** 足音が止まり、ドアノブに手がかかった状態 */
   atDoor: boolean;
   /** 働きすぎて倒れた */
@@ -28,7 +30,8 @@ export type StageCue =
   | { type: 'levelUp'; level: number }
   | { type: 'dodge'; rank: DodgeRank; points: number; heal: number; streak: number }
   | { type: 'track'; track: TrackId }
-  | { type: 'footstep'; stage: number };
+  | { type: 'footstep'; stage: number }
+  | { type: 'feint' };
 
 export interface StageSource {
   view(): StageView;
