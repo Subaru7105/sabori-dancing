@@ -1,3 +1,4 @@
+import { IRREGULAR } from '../../../src/config/balance';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RESULT_DELAY, Session } from '../../../src/app/session';
 import type { AudioPort } from '../../../src/game/contracts';
@@ -65,9 +66,26 @@ describe('Session', () => {
     expect(log.indexOf('setDucked:false')).toBeLessThan(log.indexOf('doorOpen'));
   });
 
-  it('足音は始まりにまとめて予約し、廊下の上司は1歩ずつ近づいて最後の1歩でドアに着く', () => {
+  it('最初のうちは、廊下の上司が止まらずに歩いてきて、ドアの前で止まる', () => {
+    const { s, until } = setup();
+    s.start();
+    until(() => s.getUi().phase === 'RETURN_WARNING');
+    const { boss, warning } = s.engine!.state;
+    const seen: number[] = [];
+    while (!s.view().atDoor) {
+      seen.push(s.view().closeness!);
+      const { elapsed } = boss;
+      until(() => boss.elapsed > elapsed);
+    }
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThan(seen[i - 1]);
+    expect(boss.elapsed).toBeCloseTo(warning!.arrival!, 1);
+    expect(boss.phase).toBe('RETURN_WARNING');
+  });
+
+  it('不規則な足音は始まりにまとめて予約し、廊下の上司は1歩ずつ近づいて最後の1歩でドアに着く', () => {
     const { s, log, until } = setup();
     s.start();
+    s.engine!.state.returns = IRREGULAR;
     until(() => s.getUi().phase === 'RETURN_WARNING');
     const { steps } = s.engine!.state.warning!;
     expect(log.filter((l) => l.startsWith('footstep'))).toHaveLength(steps.length);

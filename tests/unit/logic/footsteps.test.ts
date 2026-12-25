@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, IRREGULAR, LESSONS } from '../../../src/config/balance';
 import { TRACKS } from '../../../src/config/tracks';
-import { pickPhrase, planWarning } from '../../../src/game/systems/footsteps';
+import { planWalk, planWarning } from '../../../src/game/systems/footsteps';
 import { FRAME, setup, TEMPO } from './helpers';
 
 const cfg = BALANCE.footsteps;
@@ -31,22 +31,41 @@ describe('足音の型', () => {
     }
   });
 
-  it('慣れるまでは長い型で、決めた回数を超えると不規則な型に切り替わる', () => {
-    const doors = (returns: number) => [0, 0.5, 0.999].map((r) => pickPhrase(cfg, returns, () => r).door);
-    expect(doors(0)).toEqual([12, 12, 12]);
-    expect(doors(2)).toEqual([10, 10, 10]);
-    expect(doors(LESSONS)).toEqual([8, 8, 8]);
-    const kinds = (returns: number) => new Set(Array.from({ length: 50 }, (_, i) => pickPhrase(cfg, returns, () => i / 50))).size;
-    expect([0, LESSONS, IRREGULAR - 1, IRREGULAR, 99].map(kinds)).toEqual([1, 1, 1, 3, 3]);
+});
+
+describe('普通に歩いて戻る足音', () => {
+  const plan = (returns: number, r = 0.5) => planWalk(cfg.walk, returns, TEMPO.beat, () => r);
+
+  it.each([[0], [0.5], [1]])('近づくほど間隔が詰まって大きくなり、ドアの前で止まる (乱数=%s)', (r) => {
+    for (let returns = 0; returns < IRREGULAR; returns++) {
+      const { steps, duration, arrival } = plan(returns, r);
+      expect(new Set(steps.map((s) => s.stage))).toEqual(new Set([1, 2, 3]));
+      for (let i = 1; i < steps.length; i++) {
+        expect(steps[i].loudness).toBeGreaterThanOrEqual(steps[i - 1].loudness);
+        if (i > 1) expect(steps[i].at - steps[i - 1].at).toBeLessThanOrEqual(steps[i - 1].at - steps[i - 2].at + 1e-9);
+      }
+      expect(steps.at(-1)!.at).toBeLessThan(arrival!);
+      expect(duration - steps.at(-1)!.at).toBeGreaterThan(0.4);
+      // 足音が止まってすぐ離せば、回避ボーナスに間に合う
+      expect((duration - arrival!) / TEMPO.beat).toBeLessThan(BALANCE.dodge.close.within);
+    }
   });
 
-  it('不規則になるまでの足音は、間隔が縮む一方で、広がらない', () => {
-    for (let returns = 0; returns < IRREGULAR; returns++) {
-      const { steps } = pickPhrase(cfg, returns, () => 0);
-      const gaps = steps.slice(1).map((at, i) => at - steps[i]);
-      expect(gaps).toEqual([...gaps].sort((a, b) => b - a));
-      expect([gaps[0], gaps.at(-1)]).toEqual([2, 0.5]);
-    }
+  it('最初の数回だけ長く、1回ごとに縮む', () => {
+    expect(cfg.walk.grace).toHaveLength(LESSONS);
+    expect([0, 1, 2, 3, 6].map((n) => plan(n).duration)).toEqual([5.5, 5, 4.5, 3.5, 3.5]);
+  });
+
+  it('決めた回数戻ると、曲の拍に合わせた不規則な足音に切り替わる', () => {
+    const arrival = (returns: number) => {
+      const t = setup();
+      t.s.returns = returns;
+      t.toPhase('RETURN_WARNING');
+      return t.s.warning!.arrival;
+    };
+    expect(arrival(0)).not.toBeNull();
+    expect(arrival(IRREGULAR - 1)).not.toBeNull();
+    expect(arrival(IRREGULAR)).toBeNull();
     expect(Math.min(cfg.dash.from, cfg.feint.from)).toBeGreaterThan(IRREGULAR);
   });
 });
@@ -64,14 +83,14 @@ describe('曲との同期', () => {
     }
   });
 
-  it.each([[1 / 144], [FRAME], [0.25]])('エンジンが計画どおりの時刻に知らせる (dt=%s)', (dt) => {
+  it.each([[1 / 144, 0], [FRAME, 0], [0.25, 0], [1 / 144, IRREGULAR], [FRAME, IRREGULAR], [0.25, IRREGULAR]])('エンジンが計画どおりの時刻に知らせる (dt=%s, %s回目)', (dt, returns) => {
     const t = setup(undefined, undefined, { beat: 0.4, position: 3.3 });
+    t.s.returns = returns;
     t.toPhase('RETURN_WARNING', FRAME);
     const { steps } = t.s.warning!;
     const heard = () => t.events.filter((e) => e.type === 'footstep').length;
-    while (t.s.boss.phase === 'RETURN_WARNING') {
+    for (t.g.update(dt); t.s.boss.phase === 'RETURN_WARNING'; t.g.update(dt)) {
       expect(heard()).toBe(steps.filter((s) => s.at <= t.s.boss.elapsed).length);
-      t.g.update(dt);
     }
     expect(t.events.flatMap((e) => (e.type === 'footstep' ? [e.stage] : []))).toEqual(steps.map((s) => s.stage));
   });

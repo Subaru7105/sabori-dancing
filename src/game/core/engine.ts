@@ -1,10 +1,10 @@
-import type { Balance, Phrase } from '../../config/balance';
+import type { Balance } from '../../config/balance';
 import { createBoss, isSlackable, nextPhase, pick } from '../systems/boss';
 import { judgeDodge } from '../systems/dodge';
-import { pickPhrase, planWarning } from '../systems/footsteps';
+import { planWalk, planWarning } from '../systems/footsteps';
 import { createGauge, drainGauge, healGauge, recoverGauge } from '../systems/gauge';
 import { addPoints, createScore, pointsPerSec } from '../systems/score';
-import type { BossPhase, GameEvent, GameOverReason, GameState, Tempo } from './types';
+import type { BossPhase, GameEvent, GameOverReason, GameState, Tempo, Warning } from './types';
 
 /** 1回の計算で進める最大秒数。フレームレートが低くても結果が変わらないよう細かく刻む */
 const MAX_STEP = 1 / 60;
@@ -156,15 +156,19 @@ export class GameEngine {
     return this.state.returns >= from && this.rng() < chance;
   }
 
-  private nextPhrase(): Phrase {
+  private nextWarning(): Warning {
     const { footsteps } = this.cfg;
-    if (this.dashing) return footsteps.dash.phrase;
-    if (!this.feinted && this.surprised(footsteps.feint)) return footsteps.feint.phrase;
-    return pickPhrase(footsteps, this.state.returns, this.rng);
+    const { walk, phrases, dash, feint } = footsteps;
+    const { returns } = this.state;
+    const tempo = this.tempo();
+    if (this.dashing) return planWarning(dash.phrase, tempo, footsteps);
+    if (!this.feinted && this.surprised(feint)) return planWarning(feint.phrase, tempo, footsteps);
+    if (returns < walk.until) return planWalk(walk, returns, tempo.beat, this.rng);
+    return planWarning(phrases[Math.floor(this.rng() * phrases.length)], tempo, footsteps);
   }
 
   private warn(): void {
-    const warning = planWarning(this.nextPhrase(), this.tempo(), this.cfg.footsteps);
+    const warning = this.nextWarning();
     this.state.warning = warning;
     this.heard = 0;
     // フェイントで離した分を、本物の回避に数えない

@@ -65,6 +65,8 @@ export interface Warning {
   duration: number;
   /** ドアを開けずに引き返す */
   feint: boolean;
+  /** 普通に歩いて戻るときの、ドアの前に着く秒数。曲の拍に合わせて1歩ずつ近づくときは null */
+  arrival: number | null;
 }
 
 export interface GameState {

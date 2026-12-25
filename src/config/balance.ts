@@ -1,9 +1,8 @@
 /** ゲームバランスの数値はすべてここで管理する。時間の単位は秒。 */
 export type Range = readonly [min: number, max: number];
 
+/** 曲の拍に乗せた足音の型。steps は足音を鳴らす拍、door はドアが開く拍 */
 export interface Phrase {
-  from: number;
-  until?: number;
   steps: readonly number[];
   door: number;
   /** フェイントで、何歩目を最後に引き返すか。0から数える */
@@ -61,9 +60,18 @@ export interface Balance {
   levels: readonly { minScore: number }[];
   /** levels を超えたあとは、サボりこの秒数ごとに1レベルずつ上限なく上がる */
   endlessLevelSeconds: number;
-  /** 足音。流れている曲の拍に合わせて鳴り、ドアも拍の頭で開く */
+  /** 足音。最初は普通に歩いて戻り、until 回戻ったあとは、流れている曲の拍に合わせた不規則な型になる */
   footsteps: {
-    /** 足音の始まりをそろえる拍数。2なら半小節ごと */
+    walk: {
+      until: number;
+      /** 足音が聞こえ始めてからドアが開くまで */
+      duration: Range;
+      /** 初めての人が慣れるための猶予。要素 i は、上司が i 回戻ったあとの足音に足す秒数 */
+      grace: readonly number[];
+      /** until は duration に対する割合、interval は足音の間隔。最後の段階を過ぎると、足音が止まってドアの前に立つ */
+      stages: readonly { until: number; interval: number; loudness: number }[];
+    };
+    /** 型の始まりをそろえる拍数。2なら半小節ごと */
     grid: number;
     /** 予告が始まってから1歩目までの最短の秒数。BGMが下がりきるのを待つ */
     minLead: number;
@@ -72,7 +80,7 @@ export interface Balance {
     /** 段階ごとの大きさ */
     loudness: readonly number[];
     /**
-     * 足音の型。steps は足音を鳴らす拍、door はドアが開く拍、from と until は上司が何回戻ったあとに使うか。
+     * 不規則な型。毎回この中から選ぶ。
      * どの型も「最後の1歩 → 1拍休み → ドア」で終わらせ、休みで離せばよいと耳で覚えられるようにする
      */
     phrases: readonly Phrase[];
@@ -83,9 +91,9 @@ export interface Balance {
   };
 }
 
-/** 足音に慣れるための回数。この間は長い型を使い、離しどきを文字でも教える */
+/** 足音に慣れるための回数。この間は足音を長くし、離しどきを文字でも教える */
 export const LESSONS = 3;
-/** 上司がこの回数戻ったら、だんだん速くなる足音をやめ、不規則な足音に変える。同僚が全員そろう頃 */
+/** 上司がこの回数戻ったら、普通に歩いて戻るのをやめ、不規則な足音に変える。同僚が全員そろう頃 */
 export const IRREGULAR = 7;
 
 export const BALANCE: Balance = {
@@ -110,24 +118,30 @@ export const BALANCE: Balance = {
   ],
   endlessLevelSeconds: 5,
   footsteps: {
+    walk: {
+      until: IRREGULAR,
+      duration: [3, 4],
+      grace: [2, 1.5, 1],
+      stages: [
+        { until: 0.4, interval: 0.6, loudness: 0.3 },
+        { until: 0.66, interval: 0.36, loudness: 0.6 },
+        { until: 0.84, interval: 0.17, loudness: 1 },
+      ],
+    },
     grid: 2,
     minLead: 0.06,
     near: [6, 3],
     loudness: [0.3, 0.6, 1],
     phrases: [
-      // だんだん速くなる。コツ……コツ、コツ、コツ、コツコツコツ
-      { from: 0, until: 2, steps: [0, 2, 4, 6, 7, 8, 9, 9.5, 10], door: 12 },
-      { from: 2, until: LESSONS, steps: [0, 2, 4, 5, 6, 7, 7.5, 8], door: 10 },
-      { from: LESSONS, until: IRREGULAR, steps: [0, 2, 3, 4, 5, 5.5, 6], door: 8 },
       // 間をためて、最後に駆け込む
-      { from: IRREGULAR, steps: [0, 2, 4, 5, 5.5, 6], door: 8 },
+      { steps: [0, 2, 4, 5, 5.5, 6], door: 8 },
       // 跳ねる
-      { from: IRREGULAR, steps: [0, 1.5, 3, 4.5, 6], door: 8 },
+      { steps: [0, 1.5, 3, 4.5, 6], door: 8 },
       // 途中で立ち止まる
-      { from: IRREGULAR, steps: [0, 1, 2, 5, 5.5, 6], door: 8 },
+      { steps: [0, 1, 2, 5, 5.5, 6], door: 8 },
     ],
-    dash: { from: 9, chance: 0.3, away: [1, 1.6], phrase: { from: 0, steps: [0, 0.5, 1, 1.5, 2], door: 4 } },
-    feint: { from: 11, chance: 0.3, away: [1.5, 3], phrase: { from: 0, steps: [0, 1, 2, 3, 5, 6, 7], door: 8, turn: 3 } },
+    dash: { from: 9, chance: 0.3, away: [1, 1.6], phrase: { steps: [0, 0.5, 1, 1.5, 2], door: 4 } },
+    feint: { from: 11, chance: 0.3, away: [1.5, 3], phrase: { steps: [0, 1, 2, 3, 5, 6, 7], door: 8, turn: 3 } },
   },
 };
 

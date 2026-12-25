@@ -1,13 +1,20 @@
 import type { Balance, Phrase } from '../../config/balance';
 import type { Footstep, Tempo, Warning } from '../core/types';
+import { pick } from './boss';
 
 /** フェイントで近づくのは、ドアまでのこの割合 */
 const FEINT_NEAR = 0.7;
 
-/** 上司がこれまでに戻ってきた回数に応じた型から、1つを選ぶ */
-export function pickPhrase({ phrases }: Balance['footsteps'], returns: number, rng: () => number) {
-  const open = phrases.filter((p) => returns >= p.from && returns < (p.until ?? Infinity));
-  return open[Math.floor(rng() * open.length)];
+/** 普通に歩いて戻ってくる。曲とは関係なく、近づくほど早足になる */
+export function planWalk({ duration: range, grace, stages }: Balance['footsteps']['walk'], returns: number, beat: number, rng: () => number): Warning {
+  const duration = pick(range, rng) + (grace[returns] ?? 0);
+  const arrival = duration * stages[stages.length - 1].until;
+  const steps: Footstep[] = [];
+  let at = 0;
+  stages.forEach(({ until, interval, loudness }, i) => {
+    for (; at < duration * until; at += interval) steps.push({ at, stage: i + 1, loudness, near: at / arrival });
+  });
+  return { beat, steps, duration, feint: false, arrival };
 }
 
 /** 足音の型を、流れている曲の拍に乗せて秒に直す */
@@ -27,5 +34,5 @@ export function planWarning(phrase: Phrase, { beat, position }: Tempo, cfg: Bala
     const near = turn === undefined ? i / last : FEINT_NEAR * (i <= turn ? i / turn : (last - i) / (last - turn));
     return { at: lead + at * beat, stage, loudness: cfg.loudness[stage - 1], near };
   });
-  return { beat, steps, duration: lead + phrase.door * beat, feint: turn !== undefined };
+  return { beat, steps, duration: lead + phrase.door * beat, feint: turn !== undefined, arrival: null };
 }

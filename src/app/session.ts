@@ -55,8 +55,9 @@ function initialLang(): Lang {
   return navigator.language.toLowerCase().startsWith('ja') ? 'ja' : 'en';
 }
 
-/** 足音に合わせて1歩ずつ近づき、最後の1歩でドアノブに手をかける。1歩目が鳴るまでと、引き返しきったあとは見えない */
-function approach({ steps, feint }: Warning, elapsed: number): Pick<StageView, 'closeness' | 'atDoor' | 'retreating'> {
+/** 普通に歩くときは止まらずに近づく。拍に合わせるときは1歩ずつ近づき、最後の1歩でドアノブに手をかける。1歩目が鳴るまでと、引き返しきったあとは見えない */
+function approach({ steps, feint, arrival }: Warning, elapsed: number): Pick<StageView, 'closeness' | 'atDoor' | 'retreating'> {
+  if (arrival !== null) return { closeness: Math.min(1, elapsed / arrival), atDoor: elapsed > arrival, retreating: false };
   const now = steps.filter((s) => s.at <= elapsed).length - 1;
   if (now < 0) return { closeness: null, atDoor: false, retreating: false };
   const { at, near } = steps[now];
@@ -406,10 +407,10 @@ export class Session implements StageSource {
     return this.engine?.state.boss.phase === 'RETURN_WARNING';
   }
 
-  /** 踊り始める拍。足音の途中なら足音の拍に合わせ、それ以外は曲の頭から始める */
+  /** 踊り始める拍。拍に合わせた足音の途中ならその拍に合わせ、それ以外は曲の頭から始める */
   private phraseBeat(): number {
-    if (!this.warning) return 0;
     const { boss, warning } = this.engine!.state;
+    if (!this.warning || warning!.arrival !== null) return 0;
     const beats = (boss.elapsed - warning!.steps[0].at) / warning!.beat;
     return ((beats % 4) + 4) % 4;
   }
