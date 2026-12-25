@@ -170,7 +170,8 @@ describe('得点の上限', () => {
   it('上手に長く遊んでも、正当なスコアは拒否されない', async () => {
     for (let seed = 1; seed <= 20; seed++) {
       // 足音のぎりぎりまで粘り、神回避を取り続ける
-      const { g, s } = setup(seededRng(seed));
+      // 最も速い曲で、一巡が最も短くなる場合
+      const { g, s } = setup(seededRng(seed), undefined, { beat: 60 / 168, position: null });
       for (let i = 1; i <= 1200 * 60; i++) {
         if (s.boss.phase === 'RETURN_WARNING' && s.boss.duration - s.boss.elapsed < 0.05) g.release();
         else if (g.canSlack) g.press();

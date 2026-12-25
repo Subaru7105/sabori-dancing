@@ -12,6 +12,7 @@ function setup() {
   const audio = Object.fromEntries(
     NAMES.map((n) => [n, (...a: unknown[]) => void log.push(a.length ? `${n}:${JSON.stringify(a[0])}` : n)]),
   ) as unknown as AudioPort;
+  audio.beat = () => null;
   const s = new Session(audio);
   const until = (cond: () => boolean) => {
     for (let i = 0; i < 20000 && !cond(); i++) s.tick(1 / 60);
@@ -54,14 +55,49 @@ describe('Session', () => {
   it('足音の間だけBGMを下げ、近づくほど大きい足音を鳴らす', () => {
     const { s, log, until } = setup();
     s.start();
-    until(() => s.getUi().phase === 'RETURN_WARNING');
+    until(() => s.getUi().canSlack);
     log.length = 0;
     until(() => s.getUi().phase === 'BOSS_ENTERING');
     const steps = log.filter((l) => l.startsWith('footstep')).map((l) => Number(l.split(':')[1]));
     expect(steps[0]).toBeLessThan(steps.at(-1)!);
     // ドアが開いた瞬間からは、また打鍵音が鳴ってよい
-    expect(log.slice(0, log.indexOf('doorOpen'))).not.toContain('key');
+    expect(log.slice(log.indexOf('setDucked:true'), log.indexOf('doorOpen'))).not.toContain('key');
     expect(log.indexOf('setDucked:false')).toBeLessThan(log.indexOf('doorOpen'));
+  });
+
+  it('足音は始まりにまとめて予約し、廊下の上司は1歩ずつ近づいて最後の1歩でドアに着く', () => {
+    const { s, log, until } = setup();
+    s.start();
+    until(() => s.getUi().phase === 'RETURN_WARNING');
+    const { steps } = s.engine!.state.warning!;
+    expect(log.filter((l) => l.startsWith('footstep'))).toHaveLength(steps.length);
+    const seen = steps.map((step) => {
+      expect(s.view().atDoor).toBe(false);
+      until(() => s.engine!.state.boss.elapsed > step.at + 0.16);
+      return s.view().closeness;
+    });
+    expect(seen).toEqual(steps.map((_, i) => expect.closeTo(i / (steps.length - 1), 6)));
+    expect(s.view().atDoor).toBe(true);
+  });
+
+  it('足音の途中で新しい曲が解放されても、次に踊り始めるまで切り替えない', () => {
+    const { s, log, until } = setup();
+    s.start();
+    until(() => s.getUi().canSlack);
+    s.press();
+    until(() => s.getUi().phase === 'RETURN_WARNING');
+    Object.assign(s.engine!.state.score, { points: 2045, level: 9 });
+    log.length = 0;
+    until(() => s.getUi().level === 10);
+    s.release();
+    s.press();
+    expect(s.getUi().track).toBe('disco');
+    s.release();
+    until(() => s.getUi().phase === 'BOSS_PRESENT');
+    until(() => s.getUi().canSlack);
+    s.press();
+    expect(s.getUi().track).toBe('euro');
+    expect(log).toContain('setTrack:"euro"');
   });
 
   it('神回避で上司が戻っても、仕事中にBGMは始まらない', () => {

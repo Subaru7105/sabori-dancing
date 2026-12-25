@@ -309,6 +309,8 @@ class Office extends Phaser.Scene {
     this.beat += (dt * v.bpm) / 60;
     const party = v.slacking && v.boss !== 'caught' && !v.collapsed ? v.party : 0;
     if (this.wasSlacking && !party) this.snapAt = this.clock;
+    // 曲は頭から始まるので、踊りも小節の頭から始める
+    if (!this.wasSlacking && party) this.beat = Math.ceil(this.beat / 16) * 16;
     this.wasSlacking = party > 0;
     if (party >= DISCO && !this.wasDisco) this.discoAt = this.clock;
     this.wasDisco = party >= DISCO;

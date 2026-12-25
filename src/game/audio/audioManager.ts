@@ -50,6 +50,8 @@ interface Rig {
   swell: GainNode;
   muffle: BiquadFilterNode;
   sfx: Synth;
+  /** 先に予約する足音。途中で終わったら取り消せるよう、ほかの効果音と分ける */
+  steps: Synth;
   /** サボり中だけの効果音。仕事に戻ったら余韻ごと消す */
   party: Synth;
   music: Music;
@@ -99,12 +101,16 @@ export class AudioManager implements AudioPort {
     this.rig.music.setPaused(false);
   }
 
-  startMusic(intensity: number) {
+  startMusic(intensity: number, from = 0) {
     if (!this.rig) return;
     const k = clamp01(intensity);
     this.rig.swell.gain.value = mix(QUIET_GAIN, 1, k);
     this.rig.muffle.frequency.value = QUIET_CUTOFF * (OPEN_CUTOFF / QUIET_CUTOFF) ** k;
-    this.rig.music.start(k === 1);
+    this.rig.music.start(k === 1, from);
+  }
+
+  beat() {
+    return this.audible()?.music.beat() ?? null;
   }
 
   setTrack(id: TrackId) {
@@ -134,20 +140,22 @@ export class AudioManager implements AudioPort {
     const { ctx, duck } = this.rig;
     const now = ctx.currentTime;
     if (on) this.duckedAt = now;
+    else this.rig.steps.cut();
     duck.gain.cancelScheduledValues(now);
     duck.gain.setTargetAtTime(on ? DUCKED : 1, now, on ? DUCK_TIME : UNDUCK_TIME);
   }
 
   /** ドア越しの革靴。かかと「コ」、靴底「ツ」の順に鳴り、近いほど大きくこもりが取れる */
-  footstep(loudness: number) {
+  footstep(loudness: number, after: number) {
     const k = clamp01(loudness);
     const rig = this.audible();
     if (!rig || k === 0) return;
-    const at = Math.max(rig.ctx.currentTime, this.duckedAt + DUCK_SETTLE);
+    // 予約している間にも時計は進むので、どの1歩も同じ時刻から数える
+    const at = Math.max(rig.ctx.currentTime, this.duckedAt + Math.max(after, DUCK_SETTLE));
     this.leftFoot = !this.leftFoot;
     const pitch = (this.leftFoot ? 1 : 0.93) * mix(0.98, 1.02, Math.random());
     const vol = mix(0.2, 1, k);
-    const { sfx } = rig;
+    const { steps: sfx } = rig;
     // 小さなスピーカーでも聞こえるよう、低音ではなく1〜3kHzの打撃音を主役にする
     sfx.noise({ at, type: 'bandpass', freq: mix(1300, 2100, k) * pitch, q: 1.6, dur: 0.085, vol: 0.86 * vol });
     sfx.tone({ at, type: 'sine', freq: [1450 * pitch, 1050 * pitch], dur: 0.1, vol: 0.34 * vol });
@@ -317,6 +325,7 @@ export class AudioManager implements AudioPort {
     const rig: Rig = {
       ctx, sfxGain, bgmGain, duck, swell, muffle,
       sfx: new Synth(ctx, sfxGain, noise),
+      steps: new Synth(ctx, sfxGain, noise),
       party: new Synth(ctx, sfxGain, noise),
       music: new Music(ctx, muffle, noise),
     };

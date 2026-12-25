@@ -9,7 +9,7 @@ interface Dodge {
   streak: number;
 }
 
-/** margin: 仕事に戻ってからドアが開くまでの秒数。streak: 直前まで続いていた神回避の回数 */
+/** margin: 仕事に戻ってからドアが開くまでの拍数。streak: 直前まで続いていた神回避の回数 */
 export function judgeDodge(margin: number, streak: number, cfg: Balance['dodge']): Dodge | null {
   if (margin < cfg.god.within) {
     const next = streak + 1;

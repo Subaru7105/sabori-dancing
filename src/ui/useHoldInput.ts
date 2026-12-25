@@ -1,7 +1,8 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import type { Session } from '../app/session';
 
-/** 画面を押している間だけサボる。最初に触れた指だけを追い、離れたら必ず仕事に戻す */
+/** 一時停止ボタン以外の、画面のどこを押しても効く。押している間だけサボり、上司の在席中なら曲を変える。
+ * 最初に触れた指だけを追い、離れたら必ず仕事に戻す */
 export function useHoldInput(session: Session, enabled: boolean) {
   const pointer = useRef<number | null>(null);
 
@@ -37,7 +38,7 @@ export function useHoldInput(session: Session, enabled: boolean) {
     onPointerDown: (e: PointerEvent) => {
       if (!enabled || e.button !== 0 || pointer.current !== null) return;
       if ((e.target as HTMLElement).closest('[data-ui]')) return;
-      if ((e.target as HTMLElement).closest('[data-sabori]')) session.nextTrack();
+      session.nextTrack();
       pointer.current = e.pointerId;
       // 指が画面の外へ出ても、離したことを確実に受け取る
       e.currentTarget.setPointerCapture(e.pointerId);

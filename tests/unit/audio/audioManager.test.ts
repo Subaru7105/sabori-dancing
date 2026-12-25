@@ -34,7 +34,7 @@ const callEverything = () => {
   audio.resume();
   audio.startMusic(1);
   audio.setDucked(true);
-  audio.footstep(0.3);
+  audio.footstep(0.3, 0);
   SOUNDS.forEach(trigger);
   audio.stopMusic();
 };
@@ -111,7 +111,7 @@ describe('音量', () => {
 
   it('音量0では、それぞれ完全に無音になる', () => {
     audio.setVolumes({ sfx: 0, bgm: 1 });
-    audio.footstep(1);
+    audio.footstep(1, 0);
     expect(loudestAhead()).toBe(0);
     audio.startMusic(1);
     expect(loudestAhead()).toBeGreaterThan(0);
@@ -131,7 +131,7 @@ describe('音量', () => {
 
   it('足音は近いほど大きい', () => {
     const levels = [0.3, 0.6, 1].map((l) => {
-      audio.footstep(l);
+      audio.footstep(l, 0);
       const level = loudestAhead();
       play(1);
       return level;
@@ -163,18 +163,31 @@ describe('足音の間のBGM', () => {
     expect(loudestAhead()).toBeCloseTo(normal, 2);
   });
 
+  it('先に予約した足音は、時間どおりに鳴り、足音の時間が終わると残りが消える', () => {
+    audio.startMusic(0.8);
+    audio.setDucked(true);
+    const from = ctx.sources.length;
+    [0.5, 1, 1.5].forEach((after) => audio.footstep(1, after));
+    const at = [...new Set(ctx.sources.slice(from).map((s) => s.startAt))].filter((t) => [0.5, 1, 1.5].some((a) => Math.abs(t - a) < 1e-6));
+    expect(at).toHaveLength(3);
+    play(0.7);
+    audio.stopMusic();
+    audio.setDucked(false);
+    expect(loudestAhead(0.01)).toBe(0);
+  });
+
   it('最初の一歩は、BGMが下がりきってから鳴る', () => {
     audio.startMusic(0.8);
     play(0.5);
     const before = ctx.sources.length;
     audio.setDucked(true);
-    audio.footstep(0.3);
+    audio.footstep(0.3, 0);
     const first = Math.min(...ctx.sources.slice(before).map((s) => s.startAt));
     expect(first - ctx.currentTime).toBeCloseTo(0.05, 5);
     play(0.6);
     const next = ctx.sources.length;
     audio.stopMusic();
-    audio.footstep(0.3);
+    audio.footstep(0.3, 0);
     expect(ctx.sources[next].startAt).toBe(ctx.currentTime);
   });
 });
@@ -240,6 +253,28 @@ describe('BGMの開始と停止', () => {
   });
 });
 
+describe('曲の拍', () => {
+  beforeEach(() => audio.unlock());
+
+  it('流れている間だけ、曲の頭からの拍数が分かる', () => {
+    expect(audio.beat()).toBeNull();
+    audio.startMusic(0.8);
+    const origin = Math.min(...ctx.sources.map((s) => s.startAt));
+    play(1.7);
+    expect(audio.beat()).toBeCloseTo((ctx.currentTime - origin) / (STEP * 4), 5);
+    audio.stopMusic();
+    expect(audio.beat()).toBeNull();
+  });
+
+  it('途中の拍から始めても、拍がずれない', () => {
+    play(0.5);
+    audio.startMusic(0.8, 2.6);
+    expect(audio.beat()).toBeCloseTo(2.6, 5);
+    play(1);
+    expect(audio.beat()).toBeCloseTo(2.6 + 1 / (STEP * 4), 5);
+  });
+});
+
 describe('一時停止と遅れたタイマー', () => {
   beforeEach(() => audio.unlock());
 
@@ -249,7 +284,7 @@ describe('一時停止と遅れたタイマー', () => {
     audio.suspend();
     const count = ctx.sources.length;
     play(10);
-    audio.footstep(1);
+    audio.footstep(1, 0);
     audio.key();
     expect(vi.getTimerCount()).toBe(0);
     expect(ctx.sources).toHaveLength(count);

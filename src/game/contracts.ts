@@ -52,17 +52,23 @@ export interface AudioPort {
   /** 一時停止。再生中の音も含めて止まり、resume() で続きから鳴る */
   suspend(): void;
   resume(): void;
-  /** intensity: 盛り上がり 0..1。小さいほど遠くこもって聞こえ、1で全開になる。再生中なら盛り上がりだけを変える */
-  startMusic(intensity: number): void;
+  /**
+   * intensity: 盛り上がり 0..1。小さいほど遠くこもって聞こえ、1で全開になる。再生中なら盛り上がりだけを変える。
+   * from: 何拍目から始めるか。足音の途中で始めるときに、拍をそろえるために使う
+   */
+  startMusic(intensity: number, from?: number): void;
+  /** 曲の頭からの拍数。流れていなければ null */
+  beat(): number | null;
   /** 再生中なら、その場で切り替わる */
   setTrack(id: TrackId): void;
   /** 選んだ曲の出だしを小さく鳴らす */
   preview(): void;
   /** 余韻を残さず即座に止める */
   stopMusic(): void;
-  /** 足音の間だけBGMを下げる */
+  /** 足音の間だけBGMを下げる。戻すと、予約した足音も取り消す */
   setDucked(on: boolean): void;
-  footstep(loudness: number): void;
+  /** 足音の時間が始まってから after 秒後に鳴らす。先に予約しておくので、描画が遅れても拍がずれない */
+  footstep(loudness: number, after: number): void;
   doorOpen(): void;
   doorClose(): void;
   slackStart(): void;

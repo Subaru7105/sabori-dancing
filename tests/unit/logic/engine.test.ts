@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../../src/config/balance';
 import type { BossPhase, GameEvent } from '../../../src/game/core/types';
-import { planFootsteps } from '../../../src/game/systems/footsteps';
 import { FRAME, setup } from './helpers';
 
 const phases = (events: GameEvent[]) => events.flatMap((e) => (e.type === 'phase' ? [e.phase] : []));
@@ -17,12 +16,9 @@ describe('上司の状態遷移', () => {
   });
 
   it('1周のイベントが、退室・足音・ドアの順に漏れなく並ぶ', () => {
-    const { events, until } = setup();
+    const { s, events, until } = setup();
     until(() => phases(events).length >= 5);
-    // 予告は rng=0.5 で 3.5 秒。1回目なので猶予が付く
-    const footsteps = planFootsteps(3.5 + BALANCE.time.warningGrace[0], BALANCE.footsteps).map(({ stage, loudness }) => ({
-      type: 'footstep', stage, loudness,
-    }));
+    const footsteps = s.warning!.steps.map(({ stage }) => ({ type: 'footstep', stage }));
     expect(events).toEqual([
       { type: 'phase', phase: 'BOSS_PRESENT' },
       { type: 'phase', phase: 'BOSS_AWAY' },
@@ -44,21 +40,8 @@ describe('上司の状態遷移', () => {
     inRange(s.boss.duration, BALANCE.time.firstPresent);
     toPhase('BOSS_AWAY');
     inRange(s.boss.duration - BALANCE.time.leaving, BALANCE.time.away);
-    toPhase('RETURN_WARNING');
-    inRange(s.boss.duration - BALANCE.time.warningGrace[0], BALANCE.time.warning);
     toPhase('BOSS_PRESENT');
     inRange(s.boss.duration, BALANCE.time.present);
-  });
-
-  it('足音は最初の3回だけ長く、1回ごとに縮んで普段の長さに落ち着く', () => {
-    const { s, toPhase } = setup(() => 0);
-    const durations = Array.from({ length: 5 }, () => {
-      toPhase('RETURN_WARNING');
-      const { duration } = s.boss;
-      toPhase('BOSS_ENTERING');
-      return duration;
-    });
-    expect(durations).toEqual([5, 4.5, 4, 3, 3]);
   });
 
   it('isOut は、ドアが閉まってから足音が始まるまでの間だけ true になる', () => {

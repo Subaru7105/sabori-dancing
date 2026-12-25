@@ -13,13 +13,6 @@ export interface Balance {
     leaving: number;
     /** ドアが閉まってから足音が聞こえ始めるまで（サボれる） */
     away: Range;
-    /** 足音が聞こえ始めてからドアが開くまで（サボれるが危険） */
-    warning: Range;
-    /**
-     * 初めての人が慣れるための猶予。要素 i は、上司が i 回戻ったあとの足音に足す秒数。
-     * 長くしすぎると、足音が止まった瞬間に戻っても回避ボーナスの範囲に入らなくなる
-     */
-    warningGrace: readonly number[];
     /** ドアが開いてから上司が着席するまで */
     entering: number;
   };
@@ -37,7 +30,7 @@ export interface Balance {
   };
   /** サボり1秒の得点は perSecPerLevel × レベル */
   score: { perSecPerLevel: number };
-  /** ギリギリ回避。within は、仕事に戻ってからドアが開くまでの秒数の上限、worth は「サボり何秒分の得点か」、heal は体力の回復量 */
+  /** ギリギリ回避。within は、仕事に戻ってからドアが開くまでの拍数の上限、worth は「サボり何秒分の得点か」、heal は体力の回復量 */
   dodge: {
     /** 直前に短く押すだけの稼ぎを防ぐため、これだけ続けてサボっていた場合に限る */
     minSlack: number;
@@ -50,12 +43,26 @@ export interface Balance {
   levels: readonly { minScore: number }[];
   /** levels を超えたあとは、サボりこの秒数ごとに1レベルずつ上限なく上がる */
   endlessLevelSeconds: number;
-  /**
-   * 足音の段階。until は予告時間に対する割合、interval は足音の間隔。
-   * 最後の段階を過ぎると足音が止まり、ドアが開くまでが最終警告になる。
-   */
-  footsteps: readonly { until: number; interval: number; loudness: number }[];
+  /** 足音。流れている曲の拍に合わせて鳴り、ドアも拍の頭で開く */
+  footsteps: {
+    /** 足音の始まりをそろえる拍数。2なら半小節ごと */
+    grid: number;
+    /** 予告が始まってから1歩目までの最短の秒数。BGMが下がりきるのを待つ */
+    minLead: number;
+    /** ドアが開くまでの残りがこの拍数以下になるたびに、足音が1段階近くなる */
+    near: readonly number[];
+    /** 段階ごとの大きさ */
+    loudness: readonly number[];
+    /**
+     * 足音の型。steps は足音を鳴らす拍、door はドアが開く拍、from と until は上司が何回戻ったあとに使うか。
+     * どの型も「最後の1歩 → 1拍休み → ドア」で終わらせ、休みで離せばよいと耳で覚えられるようにする
+     */
+    phrases: readonly { from: number; until?: number; steps: readonly number[]; door: number }[];
+  };
 }
+
+/** 足音に慣れるための回数。この間は長く単純な型だけを使い、離しどきを文字でも教える */
+export const LESSONS = 3;
 
 export const BALANCE: Balance = {
   time: {
@@ -64,13 +71,11 @@ export const BALANCE: Balance = {
     present: [2, 3.5],
     leaving: 2.2,
     away: [4, 8],
-    warning: [3, 4],
-    warningGrace: [2, 1.5, 1],
     entering: 2.2,
   },
   gauge: { max: 100, workDrainPerSec: 1, workDrainPerLevel: 0.17, workDrainMax: 5, recoverDelay: 2, recoverPerSec: 2 },
   score: { perSecPerLevel: 10 },
-  dodge: { minSlack: 1, god: { within: 0.5, worth: 5, heal: 40 }, close: { within: 1, worth: 2, heal: 0 }, maxStreak: 5 },
+  dodge: { minSlack: 1, god: { within: 1.3, worth: 5, heal: 40 }, close: { within: 2.3, worth: 2, heal: 0 }, maxStreak: 5 },
   levels: [
     { minScore: 0 },
     { minScore: 10 },
@@ -80,11 +85,24 @@ export const BALANCE: Balance = {
     { minScore: 550 },
   ],
   endlessLevelSeconds: 5,
-  footsteps: [
-    { until: 0.4, interval: 0.6, loudness: 0.3 },
-    { until: 0.66, interval: 0.36, loudness: 0.6 },
-    { until: 0.84, interval: 0.17, loudness: 1 },
-  ],
+  footsteps: {
+    grid: 2,
+    minLead: 0.06,
+    near: [6, 3],
+    loudness: [0.3, 0.6, 1],
+    phrases: [
+      { from: 0, until: 2, steps: [0, 2, 4, 6, 8, 9, 10], door: 12 },
+      { from: 2, until: LESSONS, steps: [0, 2, 4, 6, 7, 8], door: 10 },
+      // コツ・コツ・コツコツコツ
+      { from: LESSONS, steps: [0, 2, 4, 5, 6], door: 8 },
+      // 最後に駆け込む
+      { from: 4, steps: [0, 2, 4, 5, 5.5, 6], door: 8 },
+      // 跳ねる
+      { from: 5, steps: [0, 1.5, 3, 4.5, 6], door: 8 },
+      // 途中で立ち止まる
+      { from: 7, steps: [0, 1, 2, 5, 5.5, 6], door: 8 },
+    ],
+  },
 };
 
 /**

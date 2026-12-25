@@ -55,8 +55,8 @@ describe('ゲージ', () => {
       return s.over ?? sec;
     };
     for (let seed = 1; seed <= 10; seed++) {
-      expect(play(seed, 0.4)).toBeGreaterThanOrEqual(1200);
-      expect(play(seed, 0.8)).toBe('overwork');
+      expect(play(seed, 0.55)).toBeGreaterThanOrEqual(1200);
+      expect(play(seed, 0.9)).toBe('overwork');
     }
   });
 

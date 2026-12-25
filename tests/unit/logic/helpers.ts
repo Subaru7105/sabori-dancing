@@ -1,13 +1,15 @@
 import { expect } from 'vitest';
 import { BALANCE, type Balance } from '../../../src/config/balance';
 import { GameEngine } from '../../../src/game/core/engine';
-import type { BossPhase, GameEvent } from '../../../src/game/core/types';
+import type { BossPhase, GameEvent, Tempo } from '../../../src/game/core/types';
 
 export const FRAME = 1 / 60;
+/** 最初の曲の速さで、まだ流れていない状態 */
+export const TEMPO: Tempo = { beat: 60 / 126, position: null };
 
-export function setup(rng = () => 0.5, cfg: Balance = BALANCE) {
+export function setup(rng = () => 0.5, cfg: Balance = BALANCE, tempo = TEMPO) {
   const events: GameEvent[] = [];
-  const g = new GameEngine(cfg, (e) => events.push(e), rng);
+  const g = new GameEngine(cfg, () => tempo, (e) => events.push(e), rng);
   const until = (cond: () => boolean, dt = FRAME) => {
     for (let i = 0; i < 100000 && !cond(); i++) g.update(dt);
     expect(cond()).toBe(true);

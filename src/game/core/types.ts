@@ -40,11 +40,36 @@ export interface GaugeState {
   slackTime: number;
 }
 
+/** いま流れている曲 */
+export interface Tempo {
+  /** 1拍の秒数 */
+  beat: number;
+  /** 曲の頭からの拍数。流れていなければ null */
+  position: number | null;
+}
+
+export interface Footstep {
+  /** 予告開始からの秒数 */
+  at: number;
+  /** 1=遠い 2=近づく 3=かなり近い */
+  stage: number;
+  loudness: number;
+}
+
+/** 上司が戻ってくる予告。始まった時点で、終わりまでの足音がすべて決まっている */
+export interface Warning {
+  beat: number;
+  steps: readonly Footstep[];
+  duration: number;
+}
+
 export interface GameState {
   boss: BossState;
   player: PlayerMode;
   score: ScoreState;
   gauge: GaugeState;
+  /** 今の、または直前の予告 */
+  warning: Warning | null;
   /** 見つからずに、上司が戻ってきた回数。一緒に踊る人数を決める */
   returns: number;
   over: GameOverReason | null;
@@ -56,8 +81,7 @@ export type GameEvent =
   | { type: 'slackStart' }
   | { type: 'slackStop' }
   | { type: 'levelUp'; level: SlackingLevel }
-  /** stage: 1=遠い 2=近づく 3=かなり近い。loudness: 0..1 */
-  | { type: 'footstep'; stage: number; loudness: number }
+  | { type: 'footstep'; stage: number }
   /** streak: 神回避が何回続いたか。close では 0 */
   | { type: 'dodge'; rank: DodgeRank; points: number; heal: number; streak: number }
   | { type: 'gameOver'; reason: GameOverReason };

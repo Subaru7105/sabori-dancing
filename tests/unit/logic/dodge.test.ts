@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../../src/config/balance';
 import { judgeDodge } from '../../../src/game/systems/dodge';
 import { minScoreOf, pointsPerSec } from '../../../src/game/systems/score';
-import { setup } from './helpers';
+import { setup, TEMPO } from './helpers';
 
 const { god, close, minSlack } = BALANCE.dodge;
 
-/** ドアが開く margin 秒前に離し、そのままドアが開くまで進める */
+/** ドアが開く margin 拍前に離し、そのままドアが開くまで進める */
 function play(margin: number, slackFor = Infinity) {
   const t = setup();
-  const left = () => t.s.boss.duration - t.s.boss.elapsed;
+  const left = () => (t.s.boss.duration - t.s.boss.elapsed) / TEMPO.beat;
   t.toAway();
   if (slackFor === Infinity) t.g.press();
   t.toPhase('RETURN_WARNING');
   if (slackFor !== Infinity) {
-    t.until(() => left() <= margin + slackFor);
+    t.until(() => left() <= margin + slackFor / TEMPO.beat);
     t.g.press();
   }
   t.until(() => left() <= margin);
@@ -25,17 +25,17 @@ function play(margin: number, slackFor = Infinity) {
 }
 
 describe('ギリギリ回避ボーナス', () => {
-  it('0.5秒と1秒を境に判定が変わる', () => {
-    expect(judgeDodge(0.49, 0, BALANCE.dodge)?.rank).toBe('god');
-    expect(judgeDodge(0.5, 0, BALANCE.dodge)?.rank).toBe('close');
-    expect(judgeDodge(0.99, 0, BALANCE.dodge)?.rank).toBe('close');
-    expect(judgeDodge(1, 0, BALANCE.dodge)).toBeNull();
+  it('設定した拍数を境に判定が変わる', () => {
+    expect(judgeDodge(god.within - 0.01, 0, BALANCE.dodge)?.rank).toBe('god');
+    expect(judgeDodge(god.within, 0, BALANCE.dodge)?.rank).toBe('close');
+    expect(judgeDodge(close.within - 0.01, 0, BALANCE.dodge)?.rank).toBe('close');
+    expect(judgeDodge(close.within, 0, BALANCE.dodge)).toBeNull();
   });
 
   it.each([
-    [0.3, 'god', god.worth],
-    [0.75, 'close', close.worth],
-  ])('%s秒前に戻ると %s で、サボり%s秒分の点が入る', (margin, rank, worth) => {
+    [1, 'god', god.worth],
+    [1.8, 'close', close.worth],
+  ])('%s拍前に戻ると %s で、サボり%s秒分の点が入る', (margin, rank, worth) => {
     const r = play(margin);
     const points = worth * pointsPerSec(r.level, BALANCE);
     expect(r.dodges).toMatchObject([{ type: 'dodge', rank, points }]);
@@ -44,7 +44,7 @@ describe('ギリギリ回避ボーナス', () => {
   });
 
   it('早めに戻れば何も起きない', () => {
-    const r = play(1.5);
+    const r = play(3);
     expect(r.dodges).toEqual([]);
     expect(r.gained).toBe(0);
   });

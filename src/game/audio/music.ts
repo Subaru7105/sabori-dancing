@@ -38,12 +38,13 @@ export class Music {
   }
 
   /** full: 全員そろったときの、音を足した編曲 */
-  start(full: boolean) {
+  start(full: boolean, from = 0) {
     this.full = full;
     if (this.playing) return;
     this.playing = true;
-    this.step = 0;
-    this.nextAt = this.ctx.currentTime + 0.03;
+    // 途中から始めるときは、次の16分音符から入る
+    this.step = Math.ceil(from * 4);
+    this.nextAt = this.ctx.currentTime + Math.max(from ? 0 : 0.03, (this.step - from * 4) * this.stepTime);
     this.updateTimer();
   }
 
@@ -51,6 +52,11 @@ export class Music {
     this.playing = false;
     this.updateTimer();
     this.synth.cut();
+  }
+
+  /** 曲の頭からの拍数 */
+  beat(): number | null {
+    return this.playing ? Math.max(0, this.step - (this.nextAt - this.ctx.currentTime) / this.stepTime) / 4 : null;
   }
 
   setPaused(paused: boolean) {

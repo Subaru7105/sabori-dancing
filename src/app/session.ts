@@ -5,7 +5,7 @@ import { isTheme, THEME_IDS, type ThemeId } from '../config/themes';
 import { isTrack, TRACKS, trackOf, type TrackId } from '../config/tracks';
 import type { AudioPort, StageCue, StageSource, StageView, Volumes } from '../game/contracts';
 import { GameEngine } from '../game/core/engine';
-import type { BossPhase, GameEvent, GameOverReason } from '../game/core/types';
+import type { BossPhase, Footstep, GameEvent, GameOverReason } from '../game/core/types';
 import type { Ranking } from './ranking';
 import { load, save } from './storage';
 
@@ -45,13 +45,23 @@ export const RESULT_DELAY = 2;
 /** これより長くフレームが空いたら処理落ちとみなし、その分は進めない */
 const MAX_FRAME = 0.25;
 const DEFAULT_VOLUMES: Volumes = { sfx: 1, bgm: 1 };
-const LAST_STEP = BALANCE.footsteps[BALANCE.footsteps.length - 1].until;
+/** 廊下の上司が1歩を踏み出すのにかかる秒数。足音と同時に動き出し、目でも拍が取れる */
+const STRIDE = 0.15;
 
 /** 選んだ言語。まだ選んでいなければ端末の設定に合わせ、日本語以外はすべて英語にする */
 function initialLang(): Lang {
   const saved = load<unknown>('lang', null);
   if (isLang(saved)) return saved;
   return navigator.language.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+}
+
+/** 足音に合わせて1歩ずつ近づき、最後の1歩でドアノブに手をかける。1歩目が鳴るまでは見えない */
+function approach(steps: readonly Footstep[], elapsed: number): Pick<StageView, 'closeness' | 'atDoor'> {
+  const now = steps.filter((s) => s.at <= elapsed).length - 1;
+  if (now < 0) return { closeness: null, atDoor: false };
+  const stride = Math.min(1, (elapsed - steps[now].at) / STRIDE);
+  const last = steps.length - 1;
+  return { closeness: now === 0 ? 0 : (now - 1 + stride) / last, atDoor: now === last && stride === 1 };
 }
 
 /** ゲームルール・音・画面をつなぐ進行役 */
@@ -67,6 +77,8 @@ export class Session implements StageSource {
   private titleMuted = false;
   /** 最後に人数の節目を祝ったときの人数 */
   private cheered = 0;
+  /** 足音の途中で解放された曲。拍が乱れないよう、次に踊り始めるときに切り替える */
+  private nextSong: TrackId | null = null;
   private keyTimer = 0;
   private copierTimer = 0;
 
@@ -131,10 +143,13 @@ export class Session implements StageSource {
     this.audio.resume();
     this.audio.stopMusic();
     this.audio.setDucked(false);
-    this.engine = new GameEngine(BALANCE, (e) => this.handle(e));
+    this.engine = new GameEngine(BALANCE, () => ({
+      beat: 60 / trackOf(this.ui.track).bpm, position: this.audio.beat(),
+    }), (e) => this.handle(e));
     this.ranking?.begin();
     this.overTime = 0;
     this.cheered = 0;
+    this.nextSong = null;
     this.lastView = null;
     // タイトルの曲から、ゲームの曲へ戻す
     this.setTrack(trackOf(this.ui.track).unlockLevel > 1 ? 'disco' : this.ui.track);
@@ -202,11 +217,12 @@ export class Session implements StageSource {
     this.sync();
   }
 
-  /** 仕事中にボタンを押したとき。解放済みの曲を順に回す */
+  /** 仕事中に画面を押したとき。解放済みの曲を順に回す */
   nextTrack() {
     if (this.ui.paused || !this.ui.canPickTrack) return;
     const open = TRACKS.filter((t) => t.unlockLevel <= this.ui.level);
     const now = open.findIndex((t) => t.id === this.ui.track);
+    this.nextSong = null;
     this.setTrack(open[(now + 1) % open.length].id);
     this.audio.preview();
   }
@@ -214,6 +230,13 @@ export class Session implements StageSource {
   private setTrack(track: TrackId) {
     this.patch({ track });
     this.audio.setTrack(track);
+  }
+
+  /** 上のレベルで解放された曲に切り替え、曲名を知らせる */
+  private unlockTrack(track: TrackId) {
+    this.nextSong = null;
+    this.setTrack(track);
+    this.cue({ type: 'track', track });
   }
 
   release() {
@@ -272,7 +295,7 @@ export class Session implements StageSource {
   }
 
   private bossView(base: Omit<StageView, 'boss' | 'progress'>): StageView {
-    const { boss } = this.engine!.state;
+    const { boss, warning } = this.engine!.state;
     const progress = Math.min(1, boss.duration > 0 ? boss.elapsed / boss.duration : 1);
     switch (boss.phase) {
       case 'BOSS_AWAY':
@@ -280,10 +303,7 @@ export class Session implements StageSource {
           ? { ...base, boss: 'out', progress: 0 }
           : { ...base, boss: 'leaving', progress: Math.min(1, boss.elapsed / BALANCE.time.leaving) };
       case 'RETURN_WARNING':
-        return {
-          ...base, boss: 'out', progress: 0,
-          closeness: Math.min(1, progress / LAST_STEP), atDoor: progress > LAST_STEP,
-        };
+        return { ...base, boss: 'out', progress: 0, ...approach(warning!.steps, boss.elapsed) };
       case 'BOSS_ENTERING':
         return { ...base, boss: 'entering', progress };
       default:
@@ -297,8 +317,9 @@ export class Session implements StageSource {
       case 'slackStart':
         this.copierTimer = 0;
         this.audio.slackStart();
+        if (this.nextSong && !this.warning) this.unlockTrack(this.nextSong);
         // 1人目の同僚とともに小さく流れ始め、人数が増えるほど大きくなる
-        if (this.crew > 0) this.audio.startMusic(this.crew / CREW_MAX);
+        if (this.crew > 0) this.audio.startMusic(this.crew / CREW_MAX, this.phraseBeat());
         if (this.crew > this.cheered && (this.crew === CREW_DISCO || this.crew === CREW_MAX)) this.audio.mirrorBall();
         this.cheered = this.crew;
         break;
@@ -310,8 +331,8 @@ export class Session implements StageSource {
       case 'levelUp':
         for (const t of TRACKS) {
           if (t.unlockLevel !== e.level) continue;
-          this.setTrack(t.id);
-          this.cue({ type: 'track', track: t.id });
+          if (this.warning) this.nextSong = t.id;
+          else this.unlockTrack(t.id);
         }
         this.audio.levelUp();
         this.cue(e);
@@ -324,11 +345,13 @@ export class Session implements StageSource {
         this.audio.doorClose();
         break;
       case 'footstep':
-        this.audio.footstep(e.loudness);
         this.cue({ type: 'footstep', stage: e.stage });
         break;
       case 'phase':
-        if (e.phase === 'RETURN_WARNING') this.audio.setDucked(true);
+        if (e.phase === 'RETURN_WARNING') {
+          this.audio.setDucked(true);
+          for (const s of this.engine!.state.warning!.steps) this.audio.footstep(s.loudness, s.at);
+        }
         if (e.phase === 'BOSS_ENTERING') {
           this.audio.setDucked(false);
           this.audio.doorOpen();
@@ -336,6 +359,7 @@ export class Session implements StageSource {
         break;
       case 'gameOver': {
         this.audio.stopMusic();
+        this.audio.setDucked(false);
         const points = Math.floor(score.points);
         if (e.reason === 'caught') this.audio.caught();
         else if (titleOf(points)) {
@@ -369,6 +393,18 @@ export class Session implements StageSource {
       this.keyTimer = 0.05 + Math.random() * (Math.random() < 0.2 ? 0.6 : 0.16);
       this.audio.key();
     }
+  }
+
+  private get warning() {
+    return this.engine?.state.boss.phase === 'RETURN_WARNING';
+  }
+
+  /** 踊り始める拍。足音の途中なら足音の拍に合わせ、それ以外は曲の頭から始める */
+  private phraseBeat(): number {
+    if (!this.warning) return 0;
+    const { boss, warning } = this.engine!.state;
+    const beats = (boss.elapsed - warning!.steps[0].at) / warning!.beat;
+    return ((beats % 4) + 4) % 4;
   }
 
   /** 一緒に踊ってくれる同僚の人数 */

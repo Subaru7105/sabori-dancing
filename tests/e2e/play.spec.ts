@@ -248,18 +248,46 @@ test('縦向きのスマートフォンでは、桁が増えてもスコア・�
   expect(score.x + score.width).toBeLessThanOrEqual(pause.x);
 });
 
-test('BGMが出たあとは、仕事中にボタンを押すと曲が変わる', async ({ page }) => {
+test('一時停止ボタン以外のどこを押しても、仕事中は曲が変わり、離席中は踊れる', async ({ page }) => {
+  const { width, height } = page.viewportSize()!;
+  const middle = async (selector: string) => {
+    const b = (await page.locator(selector).boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2] as const;
+  };
+  const places = [
+    await middle('.sabori'), await middle('.stage'), await middle('.hud-score'), await middle('.hud-gauge'), await middle('.hallway'),
+    [2, height / 2] as const, [width - 2, height - 2] as const, [width / 2, 2] as const,
+  ];
+  const track = () => page.evaluate(() => window.__session!.getUi().track);
   await page.evaluate(() => {
     const s = window.__session!;
     for (let i = 0; i < 500 && s.getUi().phase !== 'BOSS_PRESENT'; i++) s.tick(0.02);
     s.engine!.state.returns = 1;
     s.engine!.state.boss.duration = 99;
   });
-  const button = page.getByTestId('sabori');
-  await expect(button).toContainText('残業ディスコ');
-  await button.click();
-  await expect(button).toContainText('窓際音頭');
-  expect(await slacking(page)).toBe(false);
+  await expect(page.getByTestId('sabori')).toContainText('残業ディスコ');
+  for (const [x, y] of places) {
+    const before = await track();
+    await page.mouse.click(x, y);
+    expect(await track()).not.toBe(before);
+    expect(await slacking(page)).toBe(false);
+  }
+  const chosen = await track();
+  await page.locator('.pause').click();
+  await page.getByRole('button', { name: '仕事に戻る' }).click();
+  expect(await track()).toBe(chosen);
+
+  await page.evaluate(() => { window.__session!.engine!.state.boss.duration = 0; });
+  await toAway(page);
+  await page.evaluate(() => { window.__session!.engine!.state.boss.duration = 99; });
+  for (const [x, y] of places) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    expect(await slacking(page)).toBe(true);
+    await page.mouse.up();
+    expect(await slacking(page)).toBe(false);
+  }
+  expect(await track()).toBe(chosen);
 });
 
 test('タイトル画面のタップで再生とミュートが切り替わり、出勤すると止まる', async ({ page }) => {
