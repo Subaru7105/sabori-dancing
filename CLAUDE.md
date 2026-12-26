@@ -41,3 +41,4 @@ React（画面とUI）+ Phaser（オフィス描画）+ 依存ゼロのTypeScrip
 - どこまで進んだか: `docs/IMPLEMENTATION_PLAN.md`
 - 完成の確認方法: `docs/QUALITY_CHECKLIST.md`
 - なぜそうしたか: `docs/DECISIONS.md`
+- ほかの開発でも使える学び: `docs/KNOWLEDGE.md`
